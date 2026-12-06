@@ -49,14 +49,15 @@ fpm -s dir -t rpm \
   --url "https://github.com/aurora-music/aurora-music" \
   --vendor "Aurora Music" \
   --maintainer "Aurora Music <aurora-music@example.com>" \
-  --license "PolyForm-Noncommercial-1.0.0" \
+  --license "GPL-3.0-only" \
   --category "AudioVideo" \
   --rpm-digest sha256 \
   --after-install scripts/postinst.sh \
   --after-remove scripts/postremove.sh \
   "$SOURCE_DIR/=/opt/$APP_NAME" \
   "packages/desktop/resources/$APP_NAME.desktop=/usr/share/applications/$APP_NAME.desktop" \
-  "packages/desktop/resources/icon.png=/usr/share/icons/hicolor/512x512/apps/$APP_NAME.png"
+  "packages/desktop/resources/icon.png=/usr/share/icons/hicolor/512x512/apps/$APP_NAME.png" \
+  "LICENSE=/usr/share/licenses/$APP_NAME/LICENSE"
 
 RPM_FILE="$APP_NAME-$VERSION-1.$FPM_ARCH.rpm"
 if [ -f "$RPM_FILE" ]; then

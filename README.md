@@ -5,7 +5,7 @@
 <p align="center">
   <strong>Aurora Music</strong> — 跨平台音乐播放器，桌面（Linux / Windows / macOS）与 Android 同一套界面。<br/>
   桌面端 Electron + React，移动端 Capacitor 打包、原生播放引擎接管播放。<br/>
-  <img src="https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-blue" alt="PolyForm Noncommercial License 1.0.0">
+  <img src="https://img.shields.io/badge/license-GPL--3.0-blue" alt="GPL-3.0-only">
   <img src="https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20macOS%20%7C%20Android-lightgrey" alt="Platforms">
   &nbsp;·&nbsp; <a href="./README.en.md">English</a>
 </p>
@@ -128,4 +128,16 @@ docs/        协议与体系文档（中文）
 
 ## 许可
 
-[PolyForm Noncommercial License 1.0.0](./LICENSE)：禁止商业用途。个人使用、学习、二次修改与非商业分发不受限制，商业目的的使用需联系作者授权。v0.4.2 及更早的已发布版本仍按 MIT 授权。
+[GNU General Public License v3.0](./LICENSE)（SPDX：`GPL-3.0-only`）。
+
+可以自由使用、研究、修改与再分发（**包含商业使用**），但分发修改版或二进制时必须：
+
+- 以同一许可公开**全部对应源码**（含改动），不得附加额外限制；
+- 随附本许可全文与版权声明；
+- 若修改了源码，须在文件中标明改动与日期。
+
+对应源码：任一发布产物的源码即同一 tag 的仓库内容，见 [Releases](https://github.com/yib0601/aurora-music/releases) 与 [仓库](https://github.com/yib0601/aurora-music)；deb / rpm 包内同时附带许可全文（`/usr/share/doc/aurora-music/copyright`、`/usr/share/licenses/Aurora-Music/LICENSE`）。
+
+本作品**不提供任何担保**，适用 GPL-3.0 第 15、16 条。提交代码即视为同意以 `GPL-3.0-only` 授权，无需另签 CLA。
+
+历史版本授权（不可撤回）：**v0.5.0 – v0.8.18** 为 PolyForm Noncommercial 1.0.0（禁止商业用途），**v0.4.2 及更早**为 MIT。GPL-3.0 自本仓库当前 HEAD 及其后发布的版本起生效。

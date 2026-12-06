@@ -60,7 +60,7 @@ fpm -s dir -t deb \
   --url "https://github.com/aurora-music/aurora-music" \
   --vendor "Aurora Music" \
   --maintainer "Aurora Music <aurora-music@example.com>" \
-  --license "PolyForm-Noncommercial-1.0.0" \
+  --license "GPL-3.0-only" \
   --category "sound" \
   --depends "libxtst6" \
   --depends "libuuid1" \
@@ -74,7 +74,8 @@ fpm -s dir -t deb \
   --after-remove scripts/postremove.sh \
   "$SOURCE_DIR/=/opt/$APP_NAME" \
   "packages/desktop/resources/$APP_NAME.desktop=/usr/share/applications/$APP_NAME.desktop" \
-  "packages/desktop/resources/icon.png=/usr/share/icons/hicolor/512x512/apps/$APP_NAME.png"
+  "packages/desktop/resources/icon.png=/usr/share/icons/hicolor/512x512/apps/$APP_NAME.png" \
+  "LICENSE=/usr/share/doc/aurora-music/copyright"
 
 # 移动 DEB 文件到输出目录
 # fpm 会自动把包名转成小写以符合 Debian 规范

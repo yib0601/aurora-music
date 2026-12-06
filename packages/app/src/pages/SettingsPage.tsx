@@ -1106,7 +1106,7 @@ export function SettingsPage() {
             <SettingsSection id="about" title={t('settings.nav.about')}>
               <SettingRow
                 label={t('settings.about.version')}
-                hint={`v${APP_VERSION} · PolyForm Noncommercial 1.0.0`}
+                hint={`v${APP_VERSION} · GPL-3.0-only`}
                 control={
                   <>
                     <Button

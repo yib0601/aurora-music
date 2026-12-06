@@ -1,7 +1,7 @@
 {
   "name": "@aurora/mobile",
   "version": "0.8.18",
-  "license": "PolyForm-Noncommercial-1.0.0",
+  "license": "GPL-3.0-only",
   "private": true,
   "scripts": {
     "sync:android": "pnpm --filter @aurora/app build && npx cap sync android && node scripts/patch-capacitor-agp.mjs",

@@ -5,7 +5,7 @@
 <p align="center">
   <strong>Aurora Music</strong> — a cross-platform music player for desktop (Linux / Windows / macOS) and Android, with one shared UI.<br/>
   The desktop app is Electron + React; the mobile app is packaged with Capacitor and hands playback to a native engine.<br/>
-  <img src="https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-blue" alt="PolyForm Noncommercial License 1.0.0">
+  <img src="https://img.shields.io/badge/license-GPL--3.0-blue" alt="GPL-3.0-only">
   <img src="https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20macOS%20%7C%20Android-lightgrey" alt="Platforms">
   &nbsp;·&nbsp; <a href="./README.md">中文说明</a>
 </p>
@@ -122,4 +122,16 @@ Bugs and suggestions go to [Issues](https://github.com/yib0601/aurora-music/issu
 
 ## License
 
-[PolyForm Noncommercial License 1.0.0](./LICENSE) — commercial use is not permitted. Personal use, study, modification and non-commercial distribution are unrestricted; commercial use requires permission from the author. Versions up to v0.4.2 remain MIT licensed.
+[GNU General Public License v3.0](./LICENSE) (SPDX: `GPL-3.0-only`).
+
+You may use, study, modify and redistribute this software, **including commercially**, provided that when you distribute a modified version or a binary you:
+
+- publish the **complete corresponding source** under the same license, with no additional restrictions;
+- ship this license text and the copyright notice;
+- mark the changes and their dates in the modified files.
+
+Corresponding source: the source for every release artifact is this repository at the same tag — see [Releases](https://github.com/yib0601/aurora-music). The deb / rpm packages also bundle the full license text (`/usr/share/doc/aurora-music/copyright`, `/usr/share/licenses/Aurora-Music/LICENSE`).
+
+This software comes with **no warranty**, per GPL-3.0 sections 15 and 16. Submitting code means agreeing to license it under `GPL-3.0-only`; no CLA is required.
+
+Historical licenses (irrevocable, already granted): **v0.5.0 – v0.8.18** under PolyForm Noncommercial 1.0.0 (commercial use prohibited), **v0.4.2 and earlier** under MIT. GPL-3.0 applies from the current HEAD of this repository onward.

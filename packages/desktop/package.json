@@ -1,7 +1,7 @@
 {
   "name": "@aurora/desktop",
   "version": "0.8.18",
-  "license": "PolyForm-Noncommercial-1.0.0",
+  "license": "GPL-3.0-only",
   "private": true,
   "description": "Aurora Music - 跨平台音乐播放器",
   "author": "Aurora Music <aurora-music@example.com>",
@@ -82,6 +82,10 @@
       {
         "from": "resources/icon.png",
         "to": "icon.png"
+      },
+      {
+        "from": "../../LICENSE",
+        "to": "LICENSE"
       }
     ],
     "asarUnpack": [
