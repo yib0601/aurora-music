@@ -63,6 +63,30 @@
 
 ---
 
+## 音源
+
+在线听歌需要自己配一条音源。两种形态都能用：
+
+- **HTTP 协议源** — 填服务地址（形如 `https://example.com/aurora?key=...`），搜索、取址、歌单解析都由该服务提供；
+- **洛雪脚本** — 填脚本链接，脚本在应用沙箱里执行，负责按曲目取直链。脚本协议里没有搜索动作，
+  所以搜索由内置「聚合搜索」兜底（QQ 音乐 / 酷我 / 网易云 / 酷狗 / 咪咕），脚本只负责「放出歌」。
+  只配一条脚本也能搜能播，不必另配协议源。
+
+脚本源不绑定特定仓库，任何符合[洛雪音源格式](https://github.com/lyswhut/lx-music-desktop)的脚本都能用。
+下面是**实测可用**的脚本（同一仓库 [`pdone/lx-music-source`](https://github.com/pdone/lx-music-source)，
+走 `gh-proxy.org` 镜像以便国内直连；能直连 GitHub 的话去掉前缀即可）：
+
+| 音源 | 脚本链接 | 实测可用平台 |
+| --- | --- | --- |
+| 星澜聚合（StellarWave） | `https://gh-proxy.org/raw.githubusercontent.com/pdone/lx-music-source/main/xinglan/latest.js` | 酷我 / 酷狗 / QQ / 网易云 / 咪咕 |
+| fish_music | `https://gh-proxy.org/raw.githubusercontent.com/pdone/lx-music-source/main/fish/latest.js` | 酷我 / 酷狗 / QQ / 网易云 / 咪咕 |
+| HellWorld | `https://gh-proxy.org/raw.githubusercontent.com/pdone/lx-music-source/main/helloworld/latest.js` | 酷我 / 酷狗 / 网易云 / 咪咕 |
+
+加源路径：**设置 → 音源 → 添加 → 洛雪脚本**，粘贴链接后点「测试」，通过再保存。
+脚本依赖第三方中转站，上游失效是常态，建议同时配两三条互为备份；某条播不了时换一条即可。
+
+---
+
 ## 快速开始
 
 ```bash

@@ -3,6 +3,7 @@ import { dropUnfilledParams, fillEndpointTemplate, trackEndpointOf } from './aur
 import type { SourceEndpointInput } from './auroraPreset'
 import { fetchWithTimeout, isTimeoutError } from './fetchWithTimeout'
 import { auroraError, toErrorInfo, type AuroraError } from './i18n/errors'
+import { pluginIdOf } from './plugin/pluginIdOf'
 
 /**
  * 单曲取址执行器（自有服务协议，`kind='aurora'`）。
@@ -229,5 +230,10 @@ export async function resolveAuroraTrackUrl(
 export function isAuroraTrackSource(
   source: (TrackCapableSource & Pick<OnlineSourceConfig, 'enabled'>) | null | undefined
 ): boolean {
-  return !!source && source.kind !== 'lx' && !!trackEndpointOf(source)
+  // 形态判定走 `pluginIdOf`：v13 起新配置只有 `pluginId`，直接看 `kind` 会把
+  // 脚本源误判成协议源（`kind` 缺席 → 不等于 'lx'）。老配置没有 pluginId 时
+  // `pluginIdOf` 按 kind 回落，两种写法都认。
+  if (!source) return false
+  if (pluginIdOf(source) !== 'aurora' || String(source.kind || '').trim() === 'lx') return false
+  return !!trackEndpointOf(source)
 }

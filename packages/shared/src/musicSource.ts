@@ -376,7 +376,9 @@ function searchSourceCached(
 function isScriptSource(source: OnlineSourceConfig): boolean {
   const plugin = getPlugin(pluginIdOf(source))
   if (plugin?.requires?.some((req) => req.id === 'script.host')) return true
-  return String(source.kind || '').trim() === 'lx'
+  // 插件没声明脚本宿主时回落到形态字段：`pluginId` 优先（v13 起唯一标识），
+  // `kind` 是老配置的只读兼容层（v13 前只有它）。
+  return pluginIdOf(source) === 'lx' || String(source.kind || '').trim() === 'lx'
 }
 
 /**
@@ -514,7 +516,8 @@ export async function searchOnlineTracks(
   // 第二层：仍有就地校正不了的可疑项（主档没回填 128 档）→ 补拉 128 基线档。
   // 失败静默忽略，此时保留就地校正的结果即可（比串行版严格不差）
   // 洛雪源条目 audioUrl 为空串、不带音质声明，既不可能是可疑项，补拉基线对它也无意义，故排除在外。
-  const auroraSources = sources.filter((s) => s.kind !== 'lx')
+  // 排除脚本源：按插件判定（v13 起新配置只有 pluginId，`kind` 缺席）
+  const auroraSources = sources.filter((s) => pluginIdOf(s) !== 'lx')
   if (auroraSources.length === 0) return orderBySourcePriority(inPlace, sources)
   const baselineSettled = await Promise.all(
     auroraSources.map((s) =>

@@ -255,6 +255,24 @@ describe('resolveLxTrack 失败路径（一律返回原因，不抛错）', () =
     expectCode(disabled.reason, 'core.error.lxSourceDisabled')
   })
 
+  /**
+   * 回归：v13 起新建的音源只写 `pluginId: 'lx'`、不再写 `kind`。
+   *
+   * 曾经这里直接看 `source.kind !== 'lx'`，于是**新配置一律被判成「不是脚本源」**：
+   * 取址永远返回 null，播放时弹「未配置音源或搜索无结果」，日志里是
+   * `lxNotScriptSource {"kind":"aurora"}` —— 而脚本本身完全正常。
+   * 形态判定必须走 `pluginIdOf`（显式 pluginId 优先、老配置按 kind 回落）。
+   */
+  it('只有 pluginId:lx（v13 新配置形态、无 kind）的源照常取址', async () => {
+    const { deps } = makeDeps()
+    const out = await resolveLxTrack({
+      lx: { sourceId: 'lx-new', platform: 'kw', meta: { songmid: '228908' } },
+      sources: [{ id: 'lx-new', name: '新配置脚本源', pluginId: 'lx', sourceUrl: 'http://stub.test/s.js', enabled: true, script: SCRIPT_KW }],
+      deps,
+    })
+    expect(out.url).toBe('http://bd.test/real.mp3')
+  })
+
   it('脚本源码不可得（未内联且无供应器）时给出可读原因', async () => {
     const out = await resolveLxTrack({
       lx: { sourceId: 'lx-1', platform: 'kw', meta: { songmid: '1' } },

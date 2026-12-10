@@ -30,6 +30,7 @@ import {
   type LxTrackRef,
 } from './lxHost'
 import { auroraError } from './i18n/errors'
+import { pluginIdOf } from './plugin/pluginIdOf'
 import type {
   DownloadQuality,
   OnlineSourceConfig,
@@ -282,12 +283,17 @@ export async function resolveLxTrack(input: ResolveLxTrackInput): Promise<LxReso
   if (!source) {
     return { url: null, reason: auroraError('core.error.lxSourceNotFound', { id: ref.sourceId }).message }
   }
-  if (source.kind !== 'lx') {
+  // 形态判定只走 `pluginIdOf`（显式 pluginId 优先、老配置按 kind 回落）：
+  // v13 起新建的源只写 `pluginId: 'lx'`、不再写 `kind`，这里若直接看 `kind`，
+  // 新配置会被判成「不是脚本源」——表现为取址永远返回 null，播放时弹
+  // 「未配置音源或搜索无结果」，而脚本本身完全正常（日志里是 lxNotScriptSource）。
+  const pluginId = pluginIdOf(source)
+  if (pluginId !== 'lx') {
     return {
       url: null,
       reason: auroraError('core.error.lxNotScriptSource', {
         name: source.name,
-        kind: source.kind || 'aurora',
+        kind: pluginId,
       }).message,
     }
   }
