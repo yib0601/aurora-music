@@ -118,7 +118,7 @@ export function QueueView() {
                 </button>
                 <button
                   onClick={() => handleRemoveTrack(idx)}
-                  className="btn-icon !rounded-[10px] text-foreground/30 opacity-0 group-hover:opacity-100 hover:bg-coral/78 hover:text-white"
+                  className="btn-icon !rounded-[10px] text-foreground/30 opacity-0 group-hover:opacity-100 hover:bg-coral/75 hover:text-white"
                 >
                   <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
                 </button>

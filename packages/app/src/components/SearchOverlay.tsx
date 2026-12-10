@@ -7,7 +7,7 @@ import { usePlaylistStore } from '@/stores/playlistStore'
 import { useNavigate } from 'react-router-dom'
 import { platform } from '@/services/platform'
 import { CoverImage } from '@/components/common/CoverImage'
-import { CoverPlaceholder } from '@/components/common/CoverPlaceholder'
+import { CoverFallback } from '@/components/common/CoverFallback'
 import { EmptyTitle } from '@/components/PageHeading'
 import { cn, formatTime, isDesktop } from '@/lib/utils'
 import { NAV_LABEL_KEYS, ROUTES } from '@/lib/routes'
@@ -258,7 +258,9 @@ const OnlineResultRow = memo(function OnlineResultRow({
             {track.coverUrl ? (
               <img src={track.coverUrl} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover product-shadow" referrerPolicy="no-referrer" />
             ) : (
-              <CoverPlaceholder title={track.title} artist={track.artist} />
+              // 无封面（含同批借用后仍没有的条目）走官方默认专辑图，
+              // 取不到时组件内部再退回歌名首字占位
+              <CoverFallback title={track.title} artist={track.artist} />
             )}
           </div>
           <div className="flex-1 min-w-0">

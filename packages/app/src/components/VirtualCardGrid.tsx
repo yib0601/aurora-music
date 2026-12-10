@@ -28,6 +28,8 @@ import { PlaylistSubmenuItems, useBindScrollElement } from '@/components/Virtual
 import { DuplicateBadge } from '@/components/common/DuplicateInfo'
 import {
   canRevealInFolder,
+  canDeleteTrackFile,
+  requestDeleteTrack,
   requestRemoveTrackFromLibrary,
   revealTrackInFolder,
 } from '@/components/common/TrackLibraryActions'
@@ -186,6 +188,12 @@ export const TrackCard = memo(function TrackCard({
               <Trash2 className="h-4 w-4 mr-2" strokeWidth={1.5} />
               {t('library.action.removeFromLibrary')}
             </ContextMenuItem>
+            {canDeleteTrackFile() && (
+              <ContextMenuItem onClick={() => requestDeleteTrack(track)} className="text-coral focus:text-coral">
+                <Trash2 className="h-4 w-4 mr-2" strokeWidth={1.5} />
+                {t('library.action.deleteTrack')}
+              </ContextMenuItem>
+            )}
           </>
         )}
       </ContextMenuContent>

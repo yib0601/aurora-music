@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import {
   Play, Pause, SkipBack, SkipForward, Shuffle, Repeat, Repeat1,
-  ChevronDown, Heart, ListMusic, Loader2,
+  ChevronDown, Heart, ListMusic, Loader2, Search,
 } from 'lucide-react'
 import { cn, formatTime } from '@/lib/utils'
 import { useT } from '@/i18n'
@@ -9,6 +9,7 @@ import { usePlaybackProgress } from '@/hooks/usePlaybackProgress'
 import { usePlayerStore } from '@/stores/playerStore'
 import { usePlaylistStore } from '@/stores/playlistStore'
 import { useLibraryStore } from '@/stores/libraryStore'
+import { useUIStore } from '@/stores/uiStore'
 import { LyricsView } from '@/components/lyrics/LyricsView'
 import { CoverImage } from '@/components/common/CoverImage'
 import { PlaybackExtrasMenu } from './PlaybackExtrasMenu'
@@ -129,6 +130,19 @@ export function MobileNowPlaying({ open, onClose }: Props) {
           <ChevronDown className="h-[22px] w-[22px]" strokeWidth={1.9} />
         </button>
         <div className="flex items-center">
+          {/* 全局搜索入口：本页是 fixed 全覆盖层（z-50），会盖住 App 顶栏那条
+              `!nowPlayingOpen` 门控的搜索带，若不在这里再给一枚，手机用户上滑进
+              播放页后就再也找不到搜索。语义与顶栏入口同一件事（唤起同一个
+              SearchOverlay），不是本页私有的过滤框——所以只放图标、不带占位文案，
+              触控目标同样 44×44（见文件头第 4 条）。 */}
+          <button
+            onClick={() => useUIStore.getState().setSearchOpen(true)}
+            aria-label={t('common.action.search')}
+            title={t('common.action.search')}
+            className="w-11 h-11 flex items-center justify-center rounded-full text-white/85 active:text-white active:bg-white/[0.07] active:scale-95 transition"
+          >
+            <Search className="h-[21px] w-[21px]" strokeWidth={1.8} />
+          </button>
           {/* 播放系列操作（速度 / 睡眠定时器）。放在顶栏而不是底部控件行：
               底部那行是五列等分的传输控制，加第六列会把主播放键挤小；
               而这两项都是「低频设置」而非「传输控制」，语义上属于顶栏。

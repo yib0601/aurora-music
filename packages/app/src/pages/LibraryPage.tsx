@@ -29,7 +29,7 @@ import { PageLayout } from '@/components/PageLayout'
 import { PageTitle, PageSubtitle, EmptyText, EmptyTitle, SectionTitle } from '@/components/PageHeading'
 import { platform } from '@/services/platform'
 import { CoverImage } from '@/components/common/CoverImage'
-import { CoverPlaceholder } from '@/components/common/CoverPlaceholder'
+import { CoverFallback } from '@/components/common/CoverFallback'
 import { toast } from '@/components/common/Toast'
 import { useDisplayTracks } from '@/hooks/useDisplayTracks'
 import { DuplicateSummaryHover } from '@/components/common/DuplicateInfo'
@@ -465,9 +465,9 @@ export function LibraryPage() {
                 className="w-full h-full object-cover product-shadow"
                 fallback={
                   type === 'album' ? (
-                    // 专辑缺封面走统一占位（专辑名首字 + 稳定配色）：整屏专辑共用
-                    // 一个唱片图标会被读成加载失败。艺术家仍用 User——那是语义占位
-                    <CoverPlaceholder title={g.name} />
+                    // 专辑缺封面走官方默认专辑图（取不到再退回专辑名首字占位）。
+                    // 艺术家仍用 User——那是语义占位
+                    <CoverFallback title={g.name} />
                   ) : (
                     <User className="h-8 w-8 text-white/20" strokeWidth={1.5} />
                   )

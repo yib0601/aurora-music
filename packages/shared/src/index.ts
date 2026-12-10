@@ -178,6 +178,8 @@ export {
   titleMatches,
   artistMatches,
   pickCoverCandidate,
+  borrowCoverFromBatch,
+  fillMissingCoversFromBatch,
   PLACEHOLDER_ARTISTS,
 } from './coverMatch'
 export type { CoverMatchTarget } from './coverMatch'

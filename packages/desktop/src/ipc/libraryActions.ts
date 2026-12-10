@@ -1,5 +1,6 @@
 import { ipcMain, shell } from 'electron'
 import fs from 'fs'
+import path from 'path'
 import { deleteTrack, getAllTracks, getTrackById } from './database'
 
 /**
@@ -12,6 +13,19 @@ import { deleteTrack, getAllTracks, getTrackById } from './database'
 
 /** 从曲库移除单曲：只删曲库记录与封面缓存，磁盘上的音频文件原样保留 */
 export const LIBRARY_REMOVE_TRACK_CHANNEL = 'library:removeTrack'
+
+/** 删除歌曲：音频文件移入系统回收站，再删曲库记录（reason 供显示端按语言渲染） */
+export const LIBRARY_TRASH_TRACK_CHANNEL = 'library:trashTrack'
+
+export interface TrashTrackResult {
+  ok: boolean
+  /** ok=false 时：failed=回收站不可用（如 Linux 无 gio）；missing=入参无效 */
+  reason?: 'missing' | 'failed'
+  /** 原始错误文本（仅 failed 时有），供日志与提示展示 */
+  detail?: string
+  /** ok=true 时返回移除后的全库，渲染层直接据此刷新 */
+  remaining?: unknown[]
+}
 
 /** 在文件管理器中定位曲目：入参是**曲目 id**，不是路径 */
 export const SHELL_SHOW_ITEM_IN_FOLDER_CHANNEL = 'shell:showItemInFolder'
@@ -58,5 +72,59 @@ export function registerLibraryActionIpc() {
     }
     shell.showItemInFolder(track.path)
     return true
+  })
+
+  // 删除歌曲：把音频文件移入系统回收站，**成功之后**才删曲库记录。
+  //
+  // 与 library:removeTrack 的分界：那个是「这首歌不再进曲库，文件留着」，
+  // 这个才是用户说的「删除歌曲」。两者都保留而不是合并成一个带 flag 的通道——
+  // 一个有文件操作、一个没有，删错了的后果差一个数量级，合并后每次改动都要
+  // 重新判断「这次会不会碰文件」。
+  //
+  // 三条边界：
+  // 1. **入参仍是曲目 id**（与 showItemInFolder 同源）：路径由主进程按 id 反查，
+  //    渲染层拿不到「删任意文件」的能力。
+  // 2. **走 shell.trashItem 而不是 unlink**：误点一次还能从回收站捞回来。
+  //    回收站不可用时如实失败并保留记录，不在这里降级成永久删除。
+  // 3. **文件必须先成功进回收站，才删记录**。反过来的话回收站失败会留下
+  //    「曲库里没有、文件还在」的孤儿文件，下次扫描又原样回来。
+  // 远端曲目（sourceId 有值）没有本机文件，移入曲库之外的文件本来就不该由这里碰。
+  ipcMain.handle(LIBRARY_TRASH_TRACK_CHANNEL, async (_event, trackId: string): Promise<TrashTrackResult> => {
+    if (typeof trackId !== 'string' || !trackId.trim()) return { ok: false, reason: 'missing' }
+    const track = getTrackById(trackId)
+    // 记录已不存在：目标状态（这首歌不在曲库）已达成，按成功返回，不必报错
+    if (!track) return { ok: true, remaining: getAllTracks() }
+    const filePath = track.path
+    if (!filePath) {
+      deleteTrack(trackId)
+      return { ok: true, remaining: getAllTracks() }
+    }
+    if (track.sourceId || !path.isAbsolute(filePath)) {
+      // 网络存储曲目：文件在远端，本机没有可删的东西，只清记录
+      deleteTrack(trackId)
+      return { ok: true, remaining: getAllTracks() }
+    }
+    // 用 existsSync 而不是 access()：与同文件的 showItemInFolder 同一判据，
+    // 「能不能看到这个文件」与「能不能删它」必须是同一个事实
+    let fileExists = true
+    try {
+      fileExists = fs.existsSync(filePath)
+    } catch {
+      fileExists = false
+    }
+    if (!fileExists) {
+      // 文件已不在了（用户外部删掉）：记录同样该清掉，按成功处理
+      deleteTrack(trackId)
+      return { ok: true, remaining: getAllTracks() }
+    }
+    try {
+      await shell.trashItem(filePath)
+    } catch (err) {
+      console.warn('删除歌曲失败（移入回收站未成功，记录保留）:', filePath, err)
+      return { ok: false, reason: 'failed', detail: err instanceof Error ? err.message : String(err) }
+    }
+    deleteTrack(trackId)
+    console.log('已删除歌曲（音频文件已移入回收站）:', trackId, filePath)
+    return { ok: true, remaining: getAllTracks() }
   })
 }

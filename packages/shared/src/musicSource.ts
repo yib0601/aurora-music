@@ -1,4 +1,5 @@
 import type { DownloadQuality, OnlineSourceConfig, OnlineSearchOptions, OnlineTrackSearchResult } from './types'
+import { fillMissingCoversFromBatch } from './coverMatch'
 import { isProtocolSource, searchEndpointOf } from './auroraPreset'
 import { fetchWithTimeout, isTimeoutError } from './fetchWithTimeout'
 import { auroraError, toErrorInfo } from './i18n/errors'
@@ -441,6 +442,15 @@ async function searchBuiltinFallback(
 }
 
 /**
+ * 搜索结果的最后一道收尾：同批借用封面（无封面条目借同一录音带封面的条目）。
+ *
+ * 不发请求、不重排、不改其它字段；借不到就保持原样，由渲染层回落官方兜底图。
+ */
+function finish(results: OnlineTrackSearchResult[]): OnlineTrackSearchResult[] {
+  return fillMissingCoversFromBatch(results)
+}
+
+/**
  * 聚合在线搜索：并发调用所有启用的源
  * - 单源失败不影响其他源；全部失败时抛错，前端展示直白的中文网络错误提示
  * - 请求音质非 128 时，另有 128 档用于可疑音源校正（见 correctSuspiciousAudioSources）
@@ -507,18 +517,18 @@ export async function searchOnlineTracks(
   }
 
   // 结果顺序＝优先级：其它音源在前，自建协议源兜底（面板分组、取址择优都按此顺序）
-  if (!qualityMatters) return orderBySourcePriority(results, sources)
+  if (!qualityMatters) return finish(orderBySourcePriority(results, sources))
 
   // 第一层：大多数源在主档响应里已回填 128 档地址，就地校正，零额外往返
   const inPlace = correctSuspiciousFromOwnBaseline(results)
-  if (!hasSuspicious(inPlace)) return orderBySourcePriority(inPlace, sources)
+  if (!hasSuspicious(inPlace)) return finish(orderBySourcePriority(inPlace, sources))
 
   // 第二层：仍有就地校正不了的可疑项（主档没回填 128 档）→ 补拉 128 基线档。
   // 失败静默忽略，此时保留就地校正的结果即可（比串行版严格不差）
   // 洛雪源条目 audioUrl 为空串、不带音质声明，既不可能是可疑项，补拉基线对它也无意义，故排除在外。
   // 排除脚本源：按插件判定（v13 起新配置只有 pluginId，`kind` 缺席）
   const auroraSources = sources.filter((s) => pluginIdOf(s) !== 'lx')
-  if (auroraSources.length === 0) return orderBySourcePriority(inPlace, sources)
+  if (auroraSources.length === 0) return finish(orderBySourcePriority(inPlace, sources))
   const baselineSettled = await Promise.all(
     auroraSources.map((s) =>
       searchSourceCached(s, trimmed, '128').then(
@@ -529,8 +539,8 @@ export async function searchOnlineTracks(
   )
   const baseline: OnlineTrackSearchResult[] = []
   for (const r of baselineSettled) if (r.status === 'fulfilled') baseline.push(...r.value)
-  if (baseline.length === 0) return orderBySourcePriority(inPlace, sources)
+  if (baseline.length === 0) return finish(orderBySourcePriority(inPlace, sources))
 
   // 补拉到的基线档对「就地没修好的」那批继续兜底，最终口径与串行版一致
-  return orderBySourcePriority(correctSuspiciousAudioSources(inPlace, baseline), sources)
+  return finish(orderBySourcePriority(correctSuspiciousAudioSources(inPlace, baseline), sources))
 }

@@ -1076,17 +1076,18 @@ html:not(.dark) .text-white\/70 { color: rgb(var(--tw-white) / .88); }
   /* 快捷键键帽：文案只填满入口左半，胶囊右半会空出一大片（353px 的框文字只到
    * ~40%），所以右端放一块键帽把构图支住 —— 顺带把「这个框能按快捷键唤起」讲出来。
    * 形体对齐浮层里 <kbd> Esc 那枚（小一号）：11px、圆角、极淡底 + 极淡描边。
+   * 高度 22 / 内边距 6 比那枚更薄：它贴在 44px 胶囊里，24px 的键帽会把上下留白压到 10px。
    * 全部走 --tw-white 的 alpha，两套主题通用（浅色主题下 --tw-white 是墨色）。 */
   .search-entry-kbd {
     display: inline-flex;
     align-items: center;
     flex-shrink: 0;
     margin-left: auto;
-    height: 24px;
-    padding: 0 7px;
-    border: 1px solid rgb(var(--tw-white) / .10);
+    height: 22px;
+    padding: 0 6px;
+    border: 1px solid rgb(var(--tw-white) / .07);
     border-radius: 7px;
-    background: rgb(var(--tw-white) / .05);
+    background: rgb(var(--tw-white) / .045);
     /* 键帽文字 /42 → /65：它落在**页面底**上——深色主题下是全套配色里最暗的一档
      * （#08090C），浅色主题下是最亮的一档（#FAFAFA），两个方向上 /42 都只有 ~4:1，
      * 是全站唯一跌破 AA 4.5 的文字，偏偏每屏都能看到。
@@ -1106,10 +1107,9 @@ html:not(.dark) .text-white\/70 { color: rgb(var(--tw-white) / .88); }
    * 窄窗那道压缩态就收不成图标钮（见下方小屏媒体查询）。
    *
    * 宽度**自适应**：--top-search-w 由 App 按带子实测可用宽度算出
-   * （`clamp(220, 带子宽 × .3, 380)`，见 App 的 TOP_SEARCH_* / topSearchWidth），
-   * 这里只留 380 作兜底（变量未注入的场合）。老写法灌死 380：内容列限宽 1200 时
-   * 就占掉将近三分之一，窗口一路拖窄它还是 380 —— 「小屏模式这个搜索框有点大」
-   * 的根因就是它不认识带子还剩多少宽度。
+   * （`clamp(264, 带子宽 × .5, 560)`，见 App 的 TOP_SEARCH_* / topSearchWidth），
+   * 这里只留 560 作兜底（变量未注入的场合）。半条带子 + 上限 560：它要与右端的
+   * 更新胶囊分列两端、中间留出刻意的空白，而不是缩成一枚飘在标题左上角的小胶囊。
    *
    * 为什么不是「小档」也不是「与窗口按钮齐平」：
    * 与 30px 的原生窗口按钮逐像素拉平过，代价是入口在窗口顶栏里又小又扁 ——
@@ -1118,47 +1118,69 @@ html:not(.dark) .text-white\/70 { color: rgb(var(--tw-white) / .88); }
    * 既离开窗口上沿，又撑得起这块面积。 */
   .search-entry-compact {
     height: 44px;
-    width: var(--top-search-w, 380px);
+    width: var(--top-search-w, 560px);
     min-width: 0;
+    /* 半条带子宽（≥420 常见）时内边距给足，像一条真输入框；窄档由下方媒体查询
+     * 与 App 的 clamp 下限兜住，不会把文案挤掉 */
     padding: 0 18px;
     gap: 12px;
   }
-  /* 顶栏入口的材质：**反相玻璃井**。
-   * 原来这里是「白 .065→.035 渐变 + 14px 圆角」：44px 高、353px 宽的框用 14px 圆角，
-   * 两端既不是半圆也不是直角，读起来像一个说不清道不明的长条；白度又只比背景高一点，
-   * 在色场上是一块灰糊片，只有顶部那根 +29 亮度的高光线在勉强示意边界。
-   * 现在两件事一起改：
-   * 1. 圆角 999 → 真胶囊（DS §2.1 把「搜索框」明确列进 --ds-radius-pill 的典型元素）；
-   * 2. 材质反过来做「凹」：搜索框是等待输入的空位，比周围面板暗一档才像可输入字段，
-   *    深色主题用加深的玻璃井 + 顶部内高光（DS：暗色靠内高光而不是黑影）。
-   * 浅色主题不能照搬暗井（浅底上会是一块脏斑），改用白玻璃凸起，
-   * 取值与 --glass-liquid-bg（.72/.60）同族。 */
+  /* 顶栏入口的材质：**中性半透明胶囊**。
+   * 它是 chrome 的一部分，不是页面内容：站在这条带子上要与侧栏玻璃、播放条玻璃
+   * 同族，只比背景亮/暗一档 + 一枚发丝描边示意边界，**不给外投影**。
+   * 试过的两种反面做法：
+   * - 白 .86→.66 渐变 + 外投影：浅色主题下是整屏最亮的一块并带阴影，读起来像
+   *   「贴纸」，视觉分量压过了页面里的主按钮（导入音乐）；
+   * - 深色主题的死黑井（rgba(4,8,16,.26)）叠在 #08090C 画布上，等于把背景再刷
+   *   深一层，框体只剩一圈描边，看不出「这里可以输入」。
+   * 圆角走 --r-ds-pill（DS 把搜索框列进胶囊档），体量靠 44px 高度与占位文案立住。 */
   .search-entry.glass-control {
     border-radius: var(--r-ds-pill);
-    background: linear-gradient(180deg, rgba(4, 8, 16, .26), rgba(4, 8, 16, .13));
-    border-color: rgb(var(--tw-white) / .12);
-    box-shadow: inset 0 1px 0 rgb(var(--tw-white) / .10), 0 6px 18px rgba(0, 0, 0, .16);
-    backdrop-filter: blur(14px) saturate(1.35);
-    -webkit-backdrop-filter: blur(14px) saturate(1.35);
-    color: rgb(var(--tw-white) / .78);
+    background: rgb(var(--tw-white) / .05);
+    border-color: rgb(var(--tw-white) / .085);
+    box-shadow: none;
+    backdrop-filter: blur(18px) saturate(1.2);
+    -webkit-backdrop-filter: blur(18px) saturate(1.2);
+    color: rgb(var(--tw-white) / .72);
   }
+  /* 浅色主题不能用同一档白 alpha：浅底上的白色半透明几乎不可见，改用白玻璃凸起
+   * （比画布亮一档）+ 中性墨色描边，与 --glass-regular-bg 同族。 */
   html:not(.dark) .search-entry.glass-control {
-    background: linear-gradient(180deg, rgba(255, 255, 255, .86), rgba(255, 255, 255, .66));
-    border-color: rgb(var(--tw-white) / .10);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .92), 0 4px 14px rgba(20, 40, 70, .10);
+    background: rgba(255, 255, 255, .55);
+    border-color: rgba(20, 40, 70, .055);
+    box-shadow: none;
+    /* 浅色主题下 --tw-white 是墨色 23,25,29：`.72` 压在 #EBEEF2 上只有 ~4.7:1，
+     * 比全站正文（`.88`）明显更淡，占位文案读着像禁用态。提到 `.84` 与正文同档。 */
+    color: rgb(var(--tw-white) / .84);
   }
   .search-entry.glass-control:hover {
-    background: linear-gradient(180deg, rgba(4, 8, 16, .31), rgba(4, 8, 16, .17));
-    border-color: rgb(var(--tw-white) / .18);
+    background: rgb(var(--tw-white) / .08);
+    border-color: rgb(var(--tw-white) / .16);
     color: rgb(var(--tw-white) / .92);
   }
   html:not(.dark) .search-entry.glass-control:hover {
-    background: linear-gradient(180deg, rgba(255, 255, 255, .93), rgba(255, 255, 255, .75));
+    background: rgba(255, 255, 255, .70);
+    border-color: rgba(20, 40, 70, .10);
   }
-  /* 大档规格：44px 的框要配 15px 占位文字与 18px 图标才立得住，
-   * 沿用 md 档的 13px/16px 会显得「框撑大了、内容还是小的」。 */
-  .search-entry-compact .search-entry-label { font-size: 15px; }
-  .search-entry-compact .search-entry-icon { width: 18px; height: 18px; }
+  /* 大档规格：44px 的框要配比 md 档（13px/16px）大一档的字与图标才立得住，
+   * 直接用 md 档规格会显得「框撑大了、内容还是小的」。 */
+  .search-entry-compact .search-entry-label { font-size: 14.5px; }
+  .search-entry-compact .search-entry-icon { width: 17px; height: 17px; }
+
+  /* 图标钮态：窄窗里侧栏 + 右端控件把带子挤得放不下一条搜索栏时，由 App 判定
+   * （`topSearchCollapsed`，判据是量出来的可用宽度 < 200px）并挂上本类。
+   * 位置与形态跟手机档那道媒体查询一致（44×44 圆形，只留放大镜），
+   * 理由也一样：一个 61px 的畸形胶囊既读不出「能打字」，又会压到右侧控件。
+   * 与媒体查询是两条独立判据——窗口可以很宽但右端被更新胶囊占满，
+   * 也可以很窄却没有更新提示；所以按实测宽度判，不按断点判。 */
+  .search-entry-compact.is-icon-only {
+    width: 44px;
+    padding: 0;
+    gap: 0;
+    justify-content: center;
+  }
+  .search-entry-compact.is-icon-only .search-entry-label,
+  .search-entry-compact.is-icon-only .search-entry-kbd { display: none; }
 
   /* 小屏（<640px，手机）压缩态：手机内容列仅约 358px，保留 120px 硬性 min-width
    * 会把同行页面大标题挤成 0 宽（标题文字消失）、工具栏整体溢出屏幕右缘。
@@ -1265,6 +1287,39 @@ html:not(.dark) .text-white\/70 { color: rgb(var(--tw-white) / .88); }
     .segmented-item { height: 30px; }
     .page-toolbar .segmented-item { width: 30px; }
   }
+
+  /* 开关（role="switch"）：轨道 + 滑块，一处定义，全站同款
+   *
+   * 滑块**不能**用 bg-white：--tw-white 在浅色主题翻成深墨（23 25 29），
+   * 开态的薄荷轨道上会挂一颗黑珠子，读起来像「深色主题漏进来」。
+   * 滑块两套主题都是白珠（轨道本身就是深浅对比的来源）；
+   * 轨道颜色只由 aria-checked 决定，组件侧不再各写一遍 bg-mint / bg-white/[0.12]。 */
+  .switch {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+    height: 20px;
+    width: 36px;
+    border-radius: 9999px;
+    background: rgb(var(--tw-white) / .12);
+    transition: background-color .2s var(--ease-mineradio);
+  }
+  .switch[aria-checked='true'] { background: rgb(var(--tw-mint)); }
+  .switch-thumb {
+    display: inline-block;
+    height: 14px;
+    width: 14px;
+    border-radius: 9999px;
+    background: #fff;
+    box-shadow: 0 1px 2px rgba(0,0,0,.28);
+    transform: translateX(4px);
+    transition: transform .2s var(--ease-mineradio);
+  }
+  .switch[aria-checked='true'] .switch-thumb { transform: translateX(18px); }
+  /* 浅色主题的关闭态轨道：12% 深墨在白卡片上偏淡，开关边界几乎看不见，
+   * 提到 16% 才能读成「一个可点的轨道」；开态轨道（mint）不动。 */
+  html:not(.dark) .switch:not([aria-checked='true']) { background: rgba(23,25,29,.16); }
 
   /* 胶囊按钮：三档高度，颜色由 pill-mint / pill-soft 等修饰类决定 */
   .pill {

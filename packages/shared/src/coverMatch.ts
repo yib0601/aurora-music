@@ -349,3 +349,46 @@ export function pickCoverCandidate(
   }
   return best
 }
+
+/**
+ * 借用同批结果里同一录音的封面：给「自身没有封面」的条目补上 `coverUrl`。
+ *
+ * 搜索页里无封面条目实测占两成上下（无专辑的 UGC 搬运/翻唱上传，`coverUrl` 是空串），
+ * 它们与同一录音的带专辑条目常常同屏出现（「暗号」检索里 QQ 条目带《八度空间》封面，
+ * 酷我/咪咕条目没有）。同批借用不发额外请求，判定复用 `pickCoverCandidate` 的同一套
+ * 口径（标题变体相等 + 歌手对得上 + 版本标记对齐 + 时长同档），因此不会把翻唱、
+ * Live 或另一个录音的封面贴过来——不合格就返回 null，由调用方回落官方兜底图。
+ *
+ * 只在**同一批结果内部**借用：跨查询借用要额外往返，且候选质量无从保证。
+ */
+export function borrowCoverFromBatch(
+  candidates: OnlineTrackSearchResult[],
+  target: CoverMatchTarget
+): string | null {
+  if (!candidates || candidates.length === 0) return null
+  return pickCoverCandidate(candidates, target)?.coverUrl || null
+}
+
+/**
+ * 就地补齐一批搜索结果里缺失的封面（原地改写 `coverUrl`，不增删、不重排）。
+ *
+ * 判据只看「这一批里有没有同一录音带封面的条目」，没有则保持原样——是否回落
+ * 官方兜底图是渲染层的事，数据层不编造地址。
+ */
+export function fillMissingCoversFromBatch(
+  results: OnlineTrackSearchResult[]
+): OnlineTrackSearchResult[] {
+  const donors = results.filter((r) => !!r.coverUrl && /^https?:\/\//i.test(r.coverUrl))
+  if (donors.length === 0) return results
+  for (const r of results) {
+    if (r.coverUrl) continue
+    const coverUrl = borrowCoverFromBatch(donors, {
+      title: r.title,
+      artist: r.artist,
+      duration: r.duration,
+      album: r.album,
+    })
+    if (coverUrl) r.coverUrl = coverUrl
+  }
+  return results
+}

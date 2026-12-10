@@ -301,14 +301,10 @@ export function SyncConfigCard({
           aria-checked={config.enabled}
           title={config.enabled ? t('sync.card.autoSyncOn') : t('sync.card.autoSyncOff')}
           onClick={() => onUpdate({ enabled: !config.enabled })}
-          className={`relative inline-flex h-5 w-9 flex-shrink-0 items-center rounded-full transition-colors duration-200 ease-mineradio ${
-            config.enabled ? 'bg-mint' : 'bg-white/[0.12]'
-          }`}
+          className={`switch`}
         >
           <span
-            className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-sm transition-transform duration-200 ease-mineradio ${
-              config.enabled ? 'translate-x-4.5' : 'translate-x-1'
-            }`}
+            className="switch-thumb"
           />
         </button>
         {!editing && (
@@ -429,14 +425,10 @@ export function SyncConfigCard({
               role="switch"
               aria-checked={autoSyncDraft}
               onClick={() => setAutoSyncDraft((prev) => !prev)}
-              className={`relative inline-flex h-5 w-9 flex-shrink-0 items-center rounded-full transition-colors duration-200 ease-mineradio ${
-                autoSyncDraft ? 'bg-mint' : 'bg-white/[0.12]'
-              }`}
+              className={`switch`}
             >
               <span
-                className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-sm transition-transform duration-200 ease-mineradio ${
-                  autoSyncDraft ? 'translate-x-4.5' : 'translate-x-1'
-                }`}
+                className="switch-thumb"
               />
             </button>
             <p className="font-text text-caption text-white/85">{t('sync.config.autoSync')}</p>
@@ -670,14 +662,10 @@ export function SyncConfigAddDialog({
               role="switch"
               aria-checked={autoSync}
               onClick={() => setAutoSync((prev) => !prev)}
-              className={`relative inline-flex h-5 w-9 flex-shrink-0 items-center rounded-full transition-colors duration-200 ease-mineradio ${
-                autoSync ? 'bg-mint' : 'bg-white/[0.12]'
-              }`}
+              className={`switch`}
             >
               <span
-                className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-sm transition-transform duration-200 ease-mineradio ${
-                  autoSync ? 'translate-x-4.5' : 'translate-x-1'
-                }`}
+                className="switch-thumb"
               />
             </button>
             <p className="font-text text-caption text-white/85">{t('sync.config.autoSync')}</p>

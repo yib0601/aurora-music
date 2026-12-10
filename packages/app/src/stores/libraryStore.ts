@@ -214,6 +214,13 @@ interface LibraryState {
    * 平台无此能力时是 no-op（能力缺失用方法不存在表达，不假装成功）。
    */
   removeTrack: (id: string) => Promise<void>
+  /**
+   * **删除歌曲**：音频文件进回收站/隔离目录后再删记录。
+   *
+   * 失败即抛出（与 removeTrack 的静默 no-op 不同）：删除是用户明确要的结果，
+   * 失败却静默会留下「曲库里没了、文件还在、下次扫描又回来」的假成功。
+   */
+  trashTrack: (id: string) => Promise<void>
   /** 登记一条最近播放记录（本地 + 在线统一入口，最新在前，最多保留 MAX_RECENT_PLAYED 条） */
   addRecentPlayed: (track: Track, lastPlayedAt: number, playCount: number) => void
   setPlaylists: (playlists: Playlist[]) => void
@@ -523,6 +530,21 @@ export const useLibraryStore = create<LibraryState>()(
           console.warn('[libraryStore] 从曲库移除单曲失败:', id, (err as Error).message)
           return
         }
+        const likedTracks = new Set(get().likedTracks)
+        likedTracks.delete(id)
+        set({
+          tracks: remaining,
+          likedTracks,
+          recentPlayedTracks: get().recentPlayedTracks.filter((t) => t.id !== id),
+        })
+      },
+      trashTrack: async (id) => {
+        if (!get().tracks.some((t) => t.id === id)) return
+        const trash = platform.trashTrack
+        if (typeof trash !== 'function') {
+          throw new Error('delete not supported on this platform')
+        }
+        const remaining = await trash(id)
         const likedTracks = new Set(get().likedTracks)
         likedTracks.delete(id)
         set({

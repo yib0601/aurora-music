@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { Clock, Play, Plus, ListEnd, ListPlus, Heart, Music, FolderOpen, Trash2 } from 'lucide-react'
+import { Clock, Play, Plus, ListEnd, ListPlus, Heart, Music, FolderOpen, MoreHorizontal, Trash2 } from 'lucide-react'
 import { useLibraryStore } from '@/stores/libraryStore'
 import { usePlayerStore } from '@/stores/playerStore'
 import { dedupeTracksForDisplay } from '@aurora/shared'
@@ -13,6 +13,8 @@ import { PageTitle, EmptyText, EmptyTitle } from '@/components/PageHeading'
 import { CoverImage } from '@/components/common/CoverImage'
 import {
   canRevealInFolder,
+  canDeleteTrackFile,
+  requestDeleteTrack,
   requestRemoveTrackFromLibrary,
   revealTrackInFolder,
 } from '@/components/common/TrackLibraryActions'
@@ -27,6 +29,13 @@ import {
   ContextMenuSubTrigger,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 
 export function RecentPage() {
   const t = useT()
@@ -161,6 +170,38 @@ export function RecentPage() {
                         <td className="track-col-artist py-2.5 px-3 text-white/50 truncate max-w-40 hidden md:table-cell">{track.artist}</td>
                         <td className="track-col-album py-2.5 px-3 text-white/50 truncate max-w-48 hidden md:table-cell">{track.album}</td>
                         <td className="py-2 pr-1.5 pl-1 md:py-2.5 md:px-3 text-right text-white/50 text-caption tabular-nums w-12 md:w-16">{formatTime(track.duration)}</td>
+                        {/* 触屏端没有右键与 hover：「更多操作」必须常显，
+                            否则删除歌曲这类曲库级动作在手机上不可达 */}
+                        <td className="md:hidden py-2 pr-1.5 w-8">
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <button
+                                type="button"
+                                title={t('library.action.moreActions')}
+                                aria-label={t('library.action.moreActions')}
+                                onClick={(e) => e.stopPropagation()}
+                                className="btn-icon opacity-100 data-[state=open]:opacity-100"
+                              >
+                                <MoreHorizontal className="h-4 w-4" strokeWidth={1.5} />
+                              </button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="w-52">
+                              <DropdownMenuItem onClick={() => handlePlay(track, idx)}>
+                                <Play className="h-4 w-4 mr-2" strokeWidth={1.5} />
+                                {t('common.action.play')}
+                              </DropdownMenuItem>
+                              {track.path && canDeleteTrackFile() && (
+                                <>
+                                  <DropdownMenuSeparator />
+                                  <DropdownMenuItem onClick={() => requestDeleteTrack(track)} className="text-coral focus:text-coral">
+                                    <Trash2 className="h-4 w-4 mr-2" strokeWidth={1.5} />
+                                    {t('library.action.deleteTrack')}
+                                  </DropdownMenuItem>
+                                </>
+                              )}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </td>
                       </tr>
                     </ContextMenuTrigger>
                     <ContextMenuContent className="w-52">
@@ -215,6 +256,12 @@ export function RecentPage() {
                             <Trash2 className="h-4 w-4 mr-2" strokeWidth={1.5} />
                             {t('library.action.removeFromLibrary')}
                           </ContextMenuItem>
+                          {canDeleteTrackFile() && (
+                            <ContextMenuItem onClick={() => requestDeleteTrack(track)} className="text-coral focus:text-coral">
+                              <Trash2 className="h-4 w-4 mr-2" strokeWidth={1.5} />
+                              {t('library.action.deleteTrack')}
+                            </ContextMenuItem>
+                          )}
                         </>
                       )}
                     </ContextMenuContent>

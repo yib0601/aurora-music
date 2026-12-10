@@ -13,7 +13,7 @@ import {
 } from 'lucide-react'
 import { PageLayout } from '@/components/PageLayout'
 import { SubPageTitle } from '@/components/PageHeading'
-import { CoverPlaceholder } from '@/components/common/CoverPlaceholder'
+import { CoverFallback } from '@/components/common/CoverFallback'
 import { useBindScrollElement } from '@/components/VirtualTrackTable'
 import { HallEmpty } from '@/pages/MusicHallPage'
 import { cn, formatTime } from '@/lib/utils'
@@ -453,9 +453,8 @@ export function MusicHallDetailPage() {
  * 行封面：36px 圆角方块。
  *
  * 缺封面（老音源只回歌名歌手、Meting 兜底、榜单预览条目）与加载失败都退化成**同尺寸**
- * 的占位块——尺寸必须一致，否则一列里有图没图参差不齐，比不放图更难看。
- * 占位走 CoverPlaceholder（歌名首字 + 稳定配色）而不是统一音符：一张榜单里成片
- * 无封面条目共用同一个图标，整列会被读成加载失败（见 AGENTS.md 的占位约定）。
+ * 的兜底图——尺寸必须一致，否则一列里有图没图参差不齐，比不放图更难看。
+ * 兜底走 CoverFallback（官方默认专辑图，取不到再退回首字占位）。
  */
 function RowCover({ url, title, artist }: { url?: string; title?: string; artist?: string }) {
   const [failed, setFailed] = useState(false)
@@ -463,7 +462,7 @@ function RowCover({ url, title, artist }: { url?: string; title?: string; artist
   if (!url || failed) {
     return (
       <span className={box}>
-        <CoverPlaceholder title={title} artist={artist} />
+        <CoverFallback title={title} artist={artist} />
       </span>
     )
   }
@@ -540,8 +539,8 @@ function DetailHero({
  * Hero 封面：132px 圆角方块。
  *
  * 四张以上不同封面 → 2x2 拼图（3px 缝，中间那道十字分割让它读起来像是「多张图的集合」
- * 而不是一张被划花的图）；一到三张 → 单图铺满；一张都没有 → 同尺寸占位块（歌单名首字 +
- * 稳定配色，见 CoverPlaceholder）。三种形态**外框尺寸完全一致**，切换数据源时页面不会跳。
+ * 而不是一张被划花的图）；一到三张 → 单图铺满；一张都没有 → 同尺寸兜底图
+ * （见 CoverFallback）。三种形态**外框尺寸完全一致**，切换数据源时页面不会跳。
  */
 function HeroCover({ covers, title }: { covers: string[]; title?: string }) {
   // hall-hero__cover 供 .hall-hero 的容器查询在窄档缩小封面（见 globals.css）；
@@ -559,7 +558,7 @@ function HeroCover({ covers, title }: { covers: string[]; title?: string }) {
   if (covers.length > 0) return <CoverTile url={covers[0]} className={box} />
   return (
     <div className={cn(box, 'border border-white/[0.06]')}>
-      <CoverPlaceholder title={title} />
+      <CoverFallback title={title} />
     </div>
   )
 }

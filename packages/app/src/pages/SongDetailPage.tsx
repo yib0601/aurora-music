@@ -30,6 +30,8 @@ import { PageTitle, EmptyText, EmptyTitle, GroupLabel } from '@/components/PageH
 import { CoverImage } from '@/components/common/CoverImage'
 import {
   canRevealInFolder,
+  canDeleteTrackFile,
+  requestDeleteTrack,
   requestRemoveTrackFromLibrary,
   revealTrackInFolder,
 } from '@/components/common/TrackLibraryActions'
@@ -476,6 +478,12 @@ export function SongDetailPage() {
                         <Trash2 className="h-4 w-4 mr-2" strokeWidth={1.5} />
                         {t('library.action.removeFromLibrary')}
                       </DropdownMenuItem>
+                      {canDeleteTrackFile() && (
+                        <DropdownMenuItem onClick={() => requestDeleteTrack(track)} className="text-coral focus:text-coral">
+                          <Trash2 className="h-4 w-4 mr-2" strokeWidth={1.5} />
+                          {t('library.action.deleteTrack')}
+                        </DropdownMenuItem>
+                      )}
                     </>
                   )}
                 </DropdownMenuContent>

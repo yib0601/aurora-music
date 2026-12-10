@@ -74,28 +74,52 @@ let pluginStartupWarned = false
 
 /**
  * 顶栏工具带「左入口 + 右更新胶囊」并排所需的最小内联宽度（px）。
- * 组成：入口 380（它的上限，实际宽度自适应，见 TOP_SEARCH_*）+ 两端间距 16
- * + 更新胶囊约 250 ≈ 646，取 700 留出余量。
+ * 组成：入口 320（它的上限，实际宽度自适应，见 TOP_SEARCH_*）+ 两端间距 16
+ * + 更新胶囊约 250 ≈ 586，取 640 留出余量。
  * 带子内联宽度实测（浏览器预览；它只由侧栏 / 右瓷砖 / 内容列限宽决定，与是否 Electron 外壳无关）：
  * 视口 1200 → 976，视口 700 → 476，视口 ≥1600 被内容列的 max-w-[1200px] 截住。
  */
-const TOP_BAND_MIN_INLINE = 700
+const TOP_BAND_MIN_INLINE = 640
 
 /**
  * 顶栏搜索入口的宽度自适应参数：入口宽度 = `clamp(MIN, 带子实测宽度 × RATIO, MAX)`。
- * - 上限 380 保住大屏观感（内容列限宽 1200 时带子约 1200，算出来 360，够立住）
- * - 下限 220 是**占位文案完整显示**所需的最小宽度：中文那串
- *   「搜索歌曲、歌手、专辑」（15px 约 149px）+ 图标 18 + 间距 12 + 左右内边距 36 + 边框 2
- *   ≈ 217。再往下压就只能把文案裁成半句，不如到此为止（英文文案更长，
- *   label 上的 ellipsis 会在窄档替它收尾）
+ *
+ * 取 0.5 / 560 的理由是**构图**而不是控件规格：入口独占带子左半，右半留给更新胶囊，
+ * 中间那条留白是刻意的分隔。老取值（0.26 / 320）在 688px 的带子里只画出一个 264px
+ * 的小胶囊，左边与大标题同轴、右边空出 400px 还多 —— 读起来是「一个孤零零的小框
+ * 飘在标题左上角」，而不是「一条能打字的搜索栏」。搜索是全局主入口，占半条带子
+ * 才立得住。
+ * - 上限 640：带子最宽 1200 时按 0.5 算出 600，再宽就要与右端的更新胶囊挤在一起
+ *   （两端各 600 = 整条带子，中间的刻意留白被吃掉）
+ * - 下限 264 是**占位文案 + 键帽完整显示**所需的最小宽度：中文那串
+ *   「搜索歌曲、歌手、专辑」（14.5px 约 145px）+ 图标 17 + 两处间距 10 + 左右内边距
+ *   30 + 边框 2 ≈ 204，右端键帽（约 44px）与它和文案之间的间距再要 20 → 约 268。
+ *   再往下压就只能裁文案（英文文案更长，label 的 ellipsis 会在窄档替它收尾）
  * - 手机档（<640px）仍由 globals.css 的媒体查询收成图标钮，与本参数无关
  * 判据一律用**带子实测宽度**，不用视口宽度 —— 理由同 TOP_BAND_MIN_INLINE：
  * 带子被侧栏 / 右侧瓷砖 / 内容列 max-w-[1200px] 三重约束，与视口宽度不成正比
- * （实测：视口 1200 → 带子 976，视口 1600 → 带子 1200）。
+ * （实测：视口 1200 → 带子 688，视口 1600 → 带子 1088）。
  */
-const TOP_SEARCH_MAX_W = 380
-const TOP_SEARCH_MIN_W = 220
-const TOP_SEARCH_BAND_RATIO = 0.3
+const TOP_SEARCH_MAX_W = 640
+const TOP_SEARCH_MIN_W = 264
+const TOP_SEARCH_BAND_RATIO = 0.5
+
+/**
+ * 顶栏入口在**窗口右半**要留出的宽度（px）：窗口控制区 + 更新胶囊 + 两者间距。
+ * 实测（1200..1920 各档恒定 415，因为窗口按钮与胶囊都是定宽资产）：trailing 插槽
+ * 左缘 = 窗口右缘 - 415。
+ *
+ * 入口是绝对定位浮层（`z-[60]`，与窗口控制按钮同处 y=12..56 那条带子），它不会
+ * 被布局挤开——带子右端是 TitleBar 的 `trailing` 插槽，那个 265px 宽的区域与入口
+ * 的 z 层完全重叠。所以「半条带子」必须再减去右端占用，否则窄窗口里入口会**压在
+ * 更新胶囊和关闭按钮上**（实测 700px 窗口：入口 240..504，trailing 285..550，
+ * 两者叠了 219px，关闭按钮点不到）。
+ *
+ * 为什么用「窗口宽度 - 侧栏 - 右端占用」而不是带子宽度：带子本身被
+ * `max-w-[1200px]` 居中约束，窗口越宽它两侧留白越多；而右端占用是贴着窗口右缘的，
+ * 与带子的居中留白无关。实测窗口 900 时带子已居中留白 100px，用带子宽度算仍会误判。
+ */
+const TOP_SEARCH_RIGHT_RESERVE = 415
 
 // 扫描增量入库的批量阈值：攒满 SCAN_BATCH_SIZE 首、或距首次入队超过 SCAN_FLUSH_MS 毫秒，
 // 才写一次 store。逐首写入意味着「N 首歌 = N 次整表重渲染」，是歌曲多时卡顿的主因。
@@ -191,13 +215,30 @@ function AppLayout() {
   const inlineUpdate = hasFloatingTopBar && topBandWidth !== null && topBandWidth >= TOP_BAND_MIN_INLINE
   // 入口宽度：`clamp(下限, 带子宽 × 比例, 上限)`。未测量时先按上限画，
   // 随后由 useContainerWidth 的 useLayoutEffect 在 paint 前修正，不会闪。
+  // 可用上限：带子宽度与「窗口右端让出的空间」取小。
+  // 侧栏 224px 是固定列（`w-56`），右端更新胶囊区约 300px，两者之间才是入口能伸到的范围。
+  const topSearchAvailable =
+    topBandWidth === null
+      ? TOP_SEARCH_MAX_W
+      : Math.min(topBandWidth, window.innerWidth - 224 - TOP_SEARCH_RIGHT_RESERVE)
   const topSearchWidth =
     topBandWidth === null
       ? TOP_SEARCH_MAX_W
       : Math.round(
-          Math.min(TOP_SEARCH_MAX_W, Math.max(TOP_SEARCH_MIN_W, topBandWidth * TOP_SEARCH_BAND_RATIO))
+          Math.min(
+            TOP_SEARCH_MAX_W,
+            Math.max(Math.min(TOP_SEARCH_MIN_W, topSearchAvailable), topSearchAvailable * TOP_SEARCH_BAND_RATIO)
+          )
         )
-  const topSearch = isSettings ? null : <SearchEntry className="search-entry-compact" />
+  // 空间不足时（窄窗 + 侧栏 + 右端控件把中间挤没）收成图标钮：此时再画成长条，
+  // 要么被压成畸形胶囊、要么压到更新胶囊上。判据用**量出来的可用宽度**，
+  // 与宽度计算同源，避免「算出来 211px 还硬画」。
+  // 阈值取 TOP_SEARCH_MIN_W：比它窄的胶囊装不下「图标 + 文案 + 键帽」，
+  // 本来就是该收成图标钮的形态，不必再给一个独立的魔数。
+  const topSearchCollapsed = topBandWidth !== null && topSearchAvailable < TOP_SEARCH_MIN_W
+  const topSearch = isSettings ? null : (
+    <SearchEntry className={cn('search-entry-compact', topSearchCollapsed && 'is-icon-only')} />
+  )
   const isSettingsRef = useRef(isSettings)
   useEffect(() => { isSettingsRef.current = isSettings }, [isSettings])
   useEffect(() => {

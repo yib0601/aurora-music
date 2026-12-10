@@ -167,6 +167,18 @@ export const DEFAULT_MOBILE_DOWNLOAD_DIR = 'Music/Aurora Music'
 export const ENCRYPTED_TRASH_DIR = 'Music/Aurora Music/.encrypted-trash'
 
 /**
+ * 「删除歌曲」时音频文件的隔离目录（相对外部存储根）。
+ *
+ * 与 ENCRYPTED_TRASH_DIR 同一套理由：Android 没有可用的系统回收站通道
+ * （MediaStore.createTrashRequest 走媒体库会话，Capacitor 这条链上拿不到），
+ * 直接 deleteFile 就是不可恢复的删除。移进这里，用户误点一次还能在文件管理器里找回。
+ *
+ * 目录名以 `.` 开头：scanner 的 walkDir 跳过隐藏目录，因此删掉的歌不会被下次扫描
+ * 又扫回曲库（若落在普通目录里，「删除」在重启后就会失效）。
+ */
+export const TRACK_TRASH_DIR = 'Music/Aurora Music/.trash'
+
+/**
  * 规范化下载目录，得到 Directory.ExternalStorage 下的相对路径。
  * - 空值 → 默认目录
  * - 相对路径（'Music'、'Music/Aurora Music'）→ 去掉尾部斜杠
@@ -189,6 +201,32 @@ async function normalizeDownloadDir(dir?: string | null): Promise<string> {
     console.warn('[Mobile] 解析外部存储根失败，回退默认下载目录:', err)
   }
   return DEFAULT_MOBILE_DOWNLOAD_DIR
+}
+
+/** 保留原始错误链：ES2020 目标下 Error 构造器不吃 options.cause，手动挂上 */
+function withCause(error: Error, cause: unknown): Error {
+  ;(error as Error & { cause?: unknown }).cause = cause
+  return error
+}
+
+/**
+ * 把曲库里的音轨路径规范成「相对外部存储根」的形态（Filesystem 的 ExternalStorage
+ * 语义要的就是这个）。
+ *
+ * 正常路径本来就是相对的（scanner 的 walkDir 产出），这里只为兼容绝对路径的旧记录。
+ * 返回 null 表示这个绝对路径不在本应用能操作的外部存储根之内——调用方必须据此
+ * 报错而不是跳过该文件，否则会留下「记录已删、文件还在」的假删除。
+ */
+async function toExternalRelative(filePath: string): Promise<string | null> {
+  if (!filePath.startsWith('/')) return filePath
+  try {
+    const { uri } = await Filesystem.getUri({ path: '', directory: Directory.ExternalStorage })
+    const root = uri.replace(/^file:\/\//, '').replace(/\/+$/, '')
+    if (root && filePath.startsWith(`${root}/`)) return filePath.slice(root.length + 1)
+  } catch (err) {
+    console.warn('[Mobile] 解析外部存储根失败:', err)
+  }
+  return null
 }
 
 /**
@@ -526,6 +564,7 @@ export function createMobilePlatform(): PlatformInterface & {
   // 这里**不声明 revealTrack**：移动端没有文件管理器桥，能力缺失用「方法不存在」表达
   // （与 LoggingGateway.reveal 同一套约定），UI 据此隐藏「在文件夹中显示」。
   removeTrack: (trackId: string) => Promise<Track[]>
+  trashTrack: (trackId: string) => Promise<Track[]>
   // 按需补齐内嵌封面：本机曲目读文件解析、网络存储曲目 Range 读远端，
   // 与桌面端 `covers:ensure` 同一契约（见 localCover.ts / storage.ts）
   ensureCover: (trackId: string, fallback?: Partial<Track>) => Promise<string | null>
@@ -1342,6 +1381,71 @@ export function createMobilePlatform(): PlatformInterface & {
       // 封面文件与桌面端一样随记录清理：app 私有目录里的孤儿封面不会被任何入口回收
       await removeMobileCoverFile(track.coverPath)
       console.log('[Mobile] 已从曲库移除单曲（音频文件保留）:', trackId)
+      return db.getAllTracks()
+    },
+
+    /**
+     * **删除歌曲**：音频文件移入隔离目录 `.trash/`，成功后再删曲库记录，返回移除后全库。
+     *
+     * 与 removeTrack 的分界：那个是「不删文件、只是不在曲库里」，这个是用户说
+     * 「删除歌曲」时真正想要的结果。桌面端对应实现走 shell.trashItem（系统回收站）。
+     *
+     * 顺序不能反：先移文件、后删记录。反过来一旦移文件失败，会留下
+     * 「曲库里没有、文件还在扫描目录里」的孤儿文件，下次扫描又原样回来。
+     * 移文件失败时如实抛出，让 UI 提示失败，而不是假装删掉了。
+     *
+     * 远端曲目（sourceId 有值）没有本机文件，只清记录。
+     */
+    async trashTrack(trackId: string) {
+      await ensureDbInited()
+      if (typeof trackId !== 'string' || !trackId.trim()) return db.getAllTracks()
+      const track = await db.getTrackById(trackId)
+      if (!track) return db.getAllTracks()
+
+      const filePath = track.path
+      if (filePath && !track.sourceId) {
+        // 曲库里的 path 一律是相对外部存储根的（scanner 的 walkDir 产出）。
+        // 绝对路径只在老数据 / 外部导入时可能出现：剥掉存储根再操作，
+        // 剥不掉就如实失败——不能跳过文件只删记录，那等于「删了但文件还在」。
+        const relPath = await toExternalRelative(filePath)
+        if (!relPath) {
+          throw new Error(`unexpected track path: ${filePath}`)
+        }
+        let exists = true
+        try {
+          await Filesystem.stat({ path: relPath, directory: Directory.ExternalStorage })
+        } catch {
+          exists = false
+        }
+        if (exists) {
+          try {
+            await Filesystem.mkdir({ path: TRACK_TRASH_DIR, directory: Directory.ExternalStorage, recursive: true })
+          } catch (err: any) {
+            if (!err?.message || !/exist/i.test(err.message)) {
+              console.warn('[Mobile] 创建歌曲隔离目录失败:', err)
+              throw withCause(new Error(err instanceof Error ? err.message : String(err)), err)
+            }
+          }
+          // 目标名带时间戳：同一首歌重复删除 / 同名不同目录时不会互相覆盖
+          const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+          const base = relPath.split('/').pop() || trackId
+          try {
+            await Filesystem.rename({
+              from: relPath,
+              to: `${TRACK_TRASH_DIR}/${stamp}__${base}`,
+              directory: Directory.ExternalStorage,
+              toDirectory: Directory.ExternalStorage,
+            })
+          } catch (err) {
+            console.warn('[Mobile] 移动歌曲文件到隔离目录失败:', filePath, err)
+            throw withCause(new Error(err instanceof Error ? err.message : String(err)), err)
+          }
+        }
+      }
+
+      await db.deleteTrack(trackId)
+      await removeMobileCoverFile(track.coverPath)
+      console.log('[Mobile] 已删除歌曲（音频文件移入隔离目录）:', trackId, filePath)
       return db.getAllTracks()
     },
 

@@ -9,6 +9,7 @@ import {
   hasVersionMarkerStrict,
   normalizeForMatch,
   pickCoverCandidate,
+  fillMissingCoversFromBatch,
   titleVariants,
   tradToSimp,
 } from '../coverMatch'
@@ -321,5 +322,56 @@ describe('pickCoverCandidate：边界', () => {
       target
     )
     expect(picked?.album).toBe('B')
+  })
+})
+
+describe('同批借用封面（fillMissingCoversFromBatch）', () => {
+  it('无封面条目借用同批同一录音的封面', () => {
+    const out = fillMissingCoversFromBatch([
+      cand('暗号', '周杰伦', 269, 'http://x/qq.jpg', '八度空间'),
+      cand('暗号', '周杰伦', 269, null, ''),
+    ])
+    expect(out[1].coverUrl).toBe('http://x/qq.jpg')
+  })
+
+  it('歌手对不上不借：同名翻唱条目不贴原唱封面', () => {
+    const out = fillMissingCoversFromBatch([
+      cand('暗号', '周杰伦', 269, 'http://x/qq.jpg', '八度空间'),
+      cand('暗号', '半吨兄弟', 269, null, ''),
+    ])
+    expect(out[1].coverUrl).toBeUndefined()
+  })
+
+  it('时长差过大不借：另一个录音的封面不借用', () => {
+    const out = fillMissingCoversFromBatch([
+      cand('暗号', '周杰伦', 269, 'http://x/qq.jpg', '八度空间'),
+      cand('暗号', '周杰伦', 199, null, ''),
+    ])
+    expect(out[1].coverUrl).toBeUndefined()
+  })
+
+  it('版本标记不对齐不借：原版条目不贴 Live 封面', () => {
+    const out = fillMissingCoversFromBatch([
+      cand('暗号 (Live)', '周杰伦', 287, 'http://x/live.jpg', 'The One演唱会'),
+      cand('暗号', '周杰伦', 287, null, ''),
+    ])
+    expect(out[1].coverUrl).toBeUndefined()
+  })
+
+  it('批内没有带封面的条目时原样返回，不编造地址', () => {
+    const input = [cand('暗号', '周杰伦', 269, null), cand('暗号', '大力滴滴滴', 265, '')]
+    const out = fillMissingCoversFromBatch(input)
+    expect(out).toBe(input)
+    expect(out.every((r) => !r.coverUrl)).toBe(true)
+  })
+
+  it('已有封面的条目不被改写，且不增删、不重排', () => {
+    const input = [
+      cand('暗号', '周杰伦', 269, 'http://x/keep.jpg', '八度空间'),
+      cand('暗号', '周杰伦', 269, null, ''),
+    ]
+    const out = fillMissingCoversFromBatch(input)
+    expect(out.map((r) => r.id)).toEqual(input.map((r) => r.id))
+    expect(out[0].coverUrl).toBe('http://x/keep.jpg')
   })
 })

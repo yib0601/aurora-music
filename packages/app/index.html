@@ -99,6 +99,8 @@
           } catch (e2) {}
           document.documentElement.classList.toggle('dark', fallbackDark)
           document.documentElement.setAttribute('data-ds-theme', fallbackDark ? 'dark' : 'light')
+          var fallbackMeta = document.querySelector('meta[name="theme-color"]')
+          if (fallbackMeta) fallbackMeta.setAttribute('content', fallbackDark ? '#08090C' : '#EBEEF2')
         }
       })()
     </script>

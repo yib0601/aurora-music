@@ -160,6 +160,22 @@ export interface PlatformExtension {
    */
   removeTrack?: (trackId: string) => Promise<Track[]>
   /**
+   * **删除歌曲**：把音频文件移入回收站，成功后再删曲库记录；返回移除后的全库。
+   *
+   * 与 removeTrack 的分界是用户可见后果，不是实现细节：
+   * - removeTrack：文件留在磁盘上，歌词/封面缓存随记录清掉，下次扫描也不会回来
+   *   （扫描按路径比对，文件还在就仍然会被扫回来——所以它只适合「不想在曲库里看到」）。
+   * - trashTrack：文件离开原目录（桌面进系统回收站、移动端进隔离目录），
+   *   是用户说「删除歌曲」时真正想要的结果。
+   *
+   * **刻意可选**：Web 端只有 File System Access 的目录句柄，删除需要用户对每个文件
+   * 单独授权，拿不到稳定的「移入回收站」通道，因此不实现（UI 按方法存在性隐藏入口）。
+   *
+   * 失败必须如实抛出而不是静默返回原列表：用户以为删掉了、文件却还在，
+   * 下次扫描它又回来了，这是最难排查的一类「删除无效」。
+   */
+  trashTrack?: (trackId: string) => Promise<Track[]>
+  /**
    * 在文件管理器中定位曲目。**刻意可选**：移动端没有文件管理器桥
    * （未安装 @capacitor/share 及同类插件，也不新增依赖），Web 端只有用户显式授权的
    * 目录句柄、拿不到可用于定位的系统路径，能力确实不存在。
@@ -905,6 +921,20 @@ export function createDesktopPlatform(): Platform {
     // 注意不能写成「返回空数组表示失败」——移除最后一首歌时空数组是合法结果，
     // 两者无从区分，这正是能力缺失要用方法不存在表达的原因。
     removeTrack: typeof api?.removeTrack === 'function' ? (trackId: string) => api.removeTrack(trackId) : undefined,
+    // 删除歌曲（文件进回收站）：老版 preload 缺这条通道时整个方法不出现，
+    // UI 据此隐藏菜单项，而不是给一个点了报错的入口。
+    // 主进程回结构而不是抛错（与 trashEncryptedSource 同一写法）：这里把 ok=false
+    // 翻成异常，编排层只关心「成没成」，失败原因原样带进 message 给用户看。
+    trashTrack:
+      typeof api?.trashTrack === 'function'
+        ? async (trackId: string) => {
+            const result = await api.trashTrack(trackId)
+            if (!result || result.ok !== true) {
+              throw new Error(result?.detail || result?.reason || 'trash failed')
+            }
+            return (result.remaining ?? []) as Track[]
+          }
+        : undefined,
     revealTrack:
       typeof api?.showItemInFolder === 'function'
         ? (trackId: string) => api.showItemInFolder(trackId)

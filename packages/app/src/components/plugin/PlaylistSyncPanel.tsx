@@ -224,14 +224,10 @@ export function PlaylistSyncPanel({ pluginId }: { pluginId: string }) {
               disabled={!status}
               onClick={handleToggleService}
               title={t('sync.server.enable')}
-              className={`relative inline-flex h-5 w-9 flex-shrink-0 items-center rounded-full transition-colors duration-200 ease-mineradio disabled:opacity-40 ${
-                status?.running ? 'bg-mint' : 'bg-white/[0.12]'
-              }`}
+              className={`switch disabled:opacity-40`}
             >
               <span
-                className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-sm transition-transform duration-200 ease-mineradio ${
-                  status?.running ? 'translate-x-4.5' : 'translate-x-1'
-                }`}
+                className="switch-thumb"
               />
             </button>
           </div>

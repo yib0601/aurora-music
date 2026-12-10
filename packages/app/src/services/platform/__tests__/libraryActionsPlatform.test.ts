@@ -45,6 +45,10 @@ function installApi(extra: Record<string, unknown>) {
       state.calls.push({ channel: 'library:removeTrack', args: [id] })
       return Promise.resolve(state.remaining)
     },
+    trashTrack: (id: string) => {
+      state.calls.push({ channel: 'library:trashTrack', args: [id] })
+      return Promise.resolve({ ok: true, remaining: state.remaining })
+    },
     showItemInFolder: (id: string) => {
       state.calls.push({ channel: 'shell:showItemInFolder', args: [id] })
       return Promise.resolve(true)
@@ -83,6 +87,38 @@ describe('桌面端 removeTrack 转发', () => {
     // store 无从区分「没做成」与「删空了」，会把用户曲库清空
     expect(platform.removeTrack).toBeUndefined()
     expect(state.calls).toEqual([])
+  })
+})
+
+describe('桌面端 trashTrack 转发（删除歌曲）', () => {
+  it('透传曲目 id，并把主进程返回的移除后全库交回调用方', async () => {
+    state.remaining = [{ id: '00000000-0000-0000-0000-000000000001', path: FIXTURE_PATH }]
+    installApi({})
+    const { createDesktopPlatform } = await import('../index')
+    const platform = createDesktopPlatform()
+
+    const remaining = await platform.trashTrack?.(FIXTURE_ID)
+
+    expect(state.calls).toEqual([{ channel: 'library:trashTrack', args: [FIXTURE_ID] }])
+    expect(remaining).toEqual(state.remaining)
+  })
+
+  it('主进程判定失败时抛出而不是当作成功：静默成功会让用户以为文件已删', async () => {
+    installApi({
+      trashTrack: () => Promise.resolve({ ok: false, reason: 'failed', detail: 'gio: no trash support' }),
+    })
+    const { createDesktopPlatform } = await import('../index')
+    const platform = createDesktopPlatform()
+
+    await expect(platform.trashTrack?.(FIXTURE_ID)).rejects.toThrow('gio: no trash support')
+  })
+
+  it('老版 preload 缺该通道时方法为 undefined（UI 隐藏菜单项）', async () => {
+    installApi({ trashTrack: undefined })
+    const { createDesktopPlatform } = await import('../index')
+    const platform = createDesktopPlatform()
+
+    expect(platform.trashTrack).toBeUndefined()
   })
 })
 

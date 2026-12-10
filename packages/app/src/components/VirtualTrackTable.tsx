@@ -30,7 +30,9 @@ import { useT } from '@/i18n'
 import { CoverImage } from '@/components/common/CoverImage'
 import { DuplicateBadge } from '@/components/common/DuplicateInfo'
 import {
+  canDeleteTrackFile,
   canRevealInFolder,
+  requestDeleteTrack,
   requestRemoveTrackFromLibrary,
   revealTrackInFolder,
 } from '@/components/common/TrackLibraryActions'
@@ -77,7 +79,9 @@ export function useBindScrollElement(
 const ROW_HEIGHT = 72
 
 /** 行与表头共用的列模板：标题(弹性) / 艺术家 10rem / 专辑 12rem / 收藏 2.5rem / 时长 / 更多操作
- * 移动端窄列只留「标题(双行) / 收藏 / 时长」——触屏靠整行点击播放，不塞更多按钮
+ * 移动端窄列：标题(双行) / 收藏 / 时长 / 更多。
+ * 触屏没有右键与 hover，曲库级动作（含删除歌曲）只能从「更多」进——这一列
+ * 在 <768px 也必须存在，否则功能在手机上不可达。
  *
  * ⚠️ 桌面端的列宽**不能只用视口断点**：歌曲表的容器比视口窄得多（侧栏 224 + 页面内边距 64
  * + 右侧 Now Playing 面板 288 + 滚动条），视口 1024px 时容器只剩约 440px，
@@ -86,10 +90,12 @@ const ROW_HEIGHT = 72
  *
  * ⚠️ 这里**不能**再保留 `md:grid-cols-[...]` 兜底：Tailwind 的 utilities 层排在自定义
  * 规则之后，同优先级下后者胜出，视口 ≥768px 时那条固定模板会把容器查询的结果整体盖掉
- * （实测 --track-cols 已切到窄档、计算值却仍是 160/192px）。移动端三列模板保留即可，
+ * （实测 --track-cols 已切到窄档、计算值却仍是 160/192px）。移动端四列模板保留即可，
  * ≥768px 的模板由 .track-row-grid 自己给（--track-cols 的默认值就是原桌面模板）。
+ * 移动端列数必须与桌面一致（都是 6 个单元格，只是后两列宽度不同），否则 CSS Grid 的
+ * 自动流会把「更多」挤到第二行、行高从 72px 翻倍。
  * 调用方的滚动容器必须带 `.track-list-container`，否则容器查询不生效。 */
-const GRID_TEMPLATE = 'grid-cols-[minmax(0,1fr)_2.5rem_3rem] track-row-grid'
+const GRID_TEMPLATE = 'grid-cols-[minmax(0,1fr)_2.5rem_3rem_2.25rem] track-row-grid'
 
 /**
  * 菜单组件族：右键菜单（ContextMenu）与行尾「…」下拉（DropdownMenu）共用同一份
@@ -246,6 +252,18 @@ const TrackMenuItems = memo(function TrackMenuItems({
             <Trash2 className="h-4 w-4 mr-2" strokeWidth={1.5} />
             {t('library.action.removeFromLibrary')}
           </Item>
+          {/* 删除歌曲：会动磁盘文件，按平台能力决定是否显示（Web 端无稳定删除通道）。
+              与「从曲库移除」上下相邻且都带危险语义，靠文案区分——
+              两者混用是「以为删了其实没删」的来源，所以确认弹层各自独立措辞。 */}
+          {canDeleteTrackFile() && (
+            <Item
+              onClick={() => requestDeleteTrack(track)}
+              className="text-coral focus:text-coral"
+            >
+              <Trash2 className="h-4 w-4 mr-2" strokeWidth={1.5} />
+              {t('library.action.deleteTrack')}
+            </Item>
+          )}
         </>
       )}
     </>
@@ -372,10 +390,11 @@ export const VirtualTrackRow = memo(function VirtualTrackRow({
           <div className="px-1.5 md:px-3 text-right font-text text-white/50 text-[12px] md:text-[13px] tabular-nums tracking-[-0.12px]">
             {formatTime(track.duration)}
           </div>
-          {/* 行尾「更多操作」：只在桌面显示（触屏端整行点击即播，且窄列塞不下）。
-              菜单内容与右键一致——触屏/无右键意识的用户也能摸到完整操作，
-              原先这些操作只藏在右键菜单里，等于不可发现 */}
-          <div className="hidden md:flex items-center justify-center">
+          {/* 行尾「更多操作」：触屏端同样显示。
+              触屏没有右键、也没有 hover，Radix 的 700ms 长按虽能唤起右键菜单，
+              但用户无从发现；保留常显入口，删除等曲库级动作才是可达的。
+              桌面端仍是 hover 才浮现，避免整屏按钮干扰浏览 */}
+          <div className="flex items-center justify-center">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button
@@ -383,7 +402,7 @@ export const VirtualTrackRow = memo(function VirtualTrackRow({
                   title={t('library.action.moreActions')}
                   aria-label={t('library.action.moreActions')}
                   onClick={(e) => e.stopPropagation()}
-                  className="btn-icon opacity-0 group-hover:opacity-100 data-[state=open]:opacity-100 focus-visible:opacity-100"
+                  className="btn-icon opacity-100 md:opacity-0 md:group-hover:opacity-100 data-[state=open]:opacity-100 focus-visible:opacity-100"
                 >
                   <MoreHorizontal className="h-4 w-4" strokeWidth={1.5} />
                 </button>

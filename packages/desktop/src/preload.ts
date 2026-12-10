@@ -143,6 +143,10 @@ const electronAPI = {
   removeFolder: (folderPath: string): Promise<any[]> => ipcRenderer.invoke('library:removeFolder', folderPath),
   // 从曲库移除单曲：只删记录与封面缓存，**不删磁盘上的音频文件**；返回移除后的全库
   removeTrack: (trackId: string): Promise<any[]> => ipcRenderer.invoke('library:removeTrack', trackId),
+  // 删除歌曲：音频文件移入系统回收站，成功后才删曲库记录，返回移除后的全库。
+  // 与 removeTrack（只删记录、文件保留）是两件事，刻意不合并成带 flag 的通道。
+  trashTrack: (trackId: string): Promise<{ ok: boolean; reason?: string; detail?: string; remaining?: any[] }> =>
+    ipcRenderer.invoke('library:trashTrack', trackId),
   // 在文件管理器中定位曲目：入参是**曲目 id**而不是路径 —— 主进程按 id 反查 path，
   // 渲染层因此拿不到「定位任意本机文件」的能力（理由见 ipc/libraryActions.ts）
   showItemInFolder: (trackId: string): Promise<boolean> =>

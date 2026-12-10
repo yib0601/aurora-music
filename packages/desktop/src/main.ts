@@ -30,6 +30,14 @@ import {
 
 const isDev = !app.isPackaged
 
+/**
+ * 开发期渲染进程地址。默认 5173（`@aurora/app` 的 vite 端口），可用
+ * `AURORA_DEV_SERVER_URL` 覆盖：本机 5173 常被别的项目占着，硬编码会让
+ * `pnpm dev` 把 Electron 指到别人家的页面上（Electron 里看到的是另一个应用，
+ * 且 preload 注入不生效，只有一片空白/报错）。
+ */
+const DEV_SERVER_URL = process.env.AURORA_DEV_SERVER_URL || 'http://localhost:5173'
+
 // 统一应用名称：Linux 通知栏中 Chromium 内建 MPRIS 播放器的显示名取自应用名，
 // 默认会显示包名 "@aurora/desktop"，这里改为可读的 "Aurora Music"
 app.setName('Aurora Music')
@@ -223,7 +231,7 @@ function createWindow() {
   })
 
   if (isDev) {
-    win.loadURL('http://localhost:5173')
+    win.loadURL(DEV_SERVER_URL)
     win.webContents.openDevTools({ mode: 'detach' })
   } else {
     const htmlPath = path.join(__dirname, '../app-dist/index.html')

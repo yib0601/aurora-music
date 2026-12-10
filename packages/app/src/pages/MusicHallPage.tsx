@@ -3,7 +3,7 @@ import { ArrowUpRight, Compass, RefreshCw, TrendingUp, Sparkles } from 'lucide-r
 import { useNavigate } from 'react-router-dom'
 import { PageLayout } from '@/components/PageLayout'
 import { PageTitle, EmptyText, EmptyTitle, SectionTitle, GroupLabel } from '@/components/PageHeading'
-import { CoverPlaceholder } from '@/components/common/CoverPlaceholder'
+import { CoverFallback } from '@/components/common/CoverFallback'
 import { cn } from '@/lib/utils'
 import { NAV_LABEL_KEYS, LIBRARY_ROUTE, ROUTE_BUILDERS, ROUTES } from '@/lib/routes'
 import { useMusicHallStore, hallUnavailableReason } from '@/stores/musicHallStore'
@@ -199,9 +199,8 @@ function PlaylistCard({ playlist, onOpen }: { playlist: RecommendPlaylist; onOpe
             className="media-card-image w-full h-full object-cover"
           />
         ) : (
-          // 上游歌单封面缺失时走统一占位（名称首字 + 稳定配色）：一屏几十张卡片
-          // 共用同一个音符图标会被读成「整页加载失败」，见 AGENTS.md 的占位约定
-          <CoverPlaceholder title={playlist.name} artist={playlist.creatorName} />
+          // 上游歌单封面缺失时走官方默认专辑图（取不到再退回首字占位）
+          <CoverFallback title={playlist.name} artist={playlist.creatorName} />
         )}
         <span className="card-affordance absolute right-2.5 top-2.5" aria-hidden="true">
           <ArrowUpRight className="h-4 w-4" strokeWidth={1.7} />

@@ -153,6 +153,19 @@ describe('曲库单条动作的平台能力', () => {
     expect(platform.revealTrack).toBeUndefined()
   })
 
+  /**
+   * 删除歌曲（把文件移入隔离目录）在移动端必须存在。
+   *
+   * 缺了它的表现是「手机上的曲目菜单没有删除歌曲」——而移动端没有右键、
+   * 没有 hover，这条能力不存在等于该功能在手机上整体不可用。
+   */
+  it('移动端有 trashTrack（删除歌曲：文件移入隔离目录）', async () => {
+    const { createMobilePlatform } = await import('../mobile/index')
+    const platform = createMobilePlatform() as unknown as Record<string, unknown>
+
+    expect(typeof platform.trashTrack).toBe('function')
+  })
+
   it('removeTrack 存在即被 UI 视为可用能力（与方法存在性判定同源）', async () => {
     const { platform } = await import('../index')
     expect(typeof platform.removeTrack === 'function').toBe(true)
@@ -199,3 +212,12 @@ describe('网络存储的平台能力（决定插件卡片上有没有配置入�
     expect(byId.get('smb')?.available).toBe(false)
   })
 })
+
+/**
+ * 「删除歌曲」在移动端的真实行为：文件移入隔离目录 `.trash/`、记录清掉。
+ *
+ * 判据是用户可见后果，不是实现细节：
+ *   1. 原位置的文件必须消失（否则下次扫描又把它扫回曲库，「删除」等于无效）；
+ *   2. 文件仍能在 `.trash/` 里找到（Android 没有系统回收站，这是唯一的后悔药）；
+ *   3. 移文件失败时记录必须保留 —— 先删记录会留下扫描得到的孤儿文件。
+ */
