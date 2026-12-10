@@ -80,7 +80,7 @@
 | --- | --- | --- |
 | 星澜聚合（StellarWave） | `https://gh-proxy.org/raw.githubusercontent.com/pdone/lx-music-source/main/xinglan/latest.js` | 酷我 / 酷狗 / QQ / 网易云 / 咪咕 |
 | fish_music | `https://gh-proxy.org/raw.githubusercontent.com/pdone/lx-music-source/main/fish/latest.js` | 酷我 / 酷狗 / QQ / 网易云 / 咪咕 |
-| HellWorld | `https://gh-proxy.org/raw.githubusercontent.com/pdone/lx-music-source/main/helloworld/latest.js` | 酷我 / 酷狗 / 网易云 / 咪咕 |
+| HellWorld | `https://gh-proxy.org/raw.githubusercontent.com/pdone/lx-music-source/main/helloworld/latest.js` | 酷我 / 酷狗 / QQ / 网易云 / 咪咕 |
 
 加源路径：**设置 → 音源 → 添加 → 洛雪脚本**，粘贴链接后点「测试」，通过再保存。
 脚本依赖第三方中转站，上游失效是常态，建议同时配两三条互为备份；某条播不了时换一条即可。
