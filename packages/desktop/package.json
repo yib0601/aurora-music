@@ -1,6 +1,6 @@
 {
   "name": "@aurora/desktop",
-  "version": "0.8.20",
+  "version": "0.8.21",
   "license": "GPL-3.0-only",
   "private": true,
   "description": "Aurora Music - 跨平台音乐播放器",
