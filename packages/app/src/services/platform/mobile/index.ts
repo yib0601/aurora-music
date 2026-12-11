@@ -914,13 +914,17 @@ export function createMobilePlatform(): PlatformInterface & {
      * 移动端插件注册表就在本进程，直接调共享编排即可（fetch 已换成 CapacitorHttp，
      * 不受 WebView CORS 限制）。
      */
-    async resolveScriptTrackAudio(track: Track): Promise<Track | null> {
+    async resolveScriptTrackAudio(
+      track: Track,
+      excludeSourceIds?: string[]
+    ): Promise<Track | null> {
       try {
         const { useLibraryStore } = await import('@/stores/libraryStore')
         const state = useLibraryStore.getState()
         const quality = state.downloadQuality || 'flac'
+        const excluded = new Set(excludeSourceIds ?? [])
         const hit = await resolveTrackAudioAcrossScriptSources(
-          state.onlineSources,
+          state.onlineSources.filter((s) => !excluded.has(s.id)),
           track,
           (pick) =>
             resolveTrackAudioViaPlugin(

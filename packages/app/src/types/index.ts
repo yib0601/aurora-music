@@ -312,8 +312,10 @@ export interface PlatformInterface {
    * 常规音源服务负责，脚本只在播放/下载时提供更优（或唯一可用）的直链。
    * 失败一律返回 null 且不抛错，调用方回落曲目原有地址 —— 缺这条能力的环境（web / 未知环境）
    * 不实现该方法即可，调用方据「方法是否存在」跳过。
+   *
+   * @param excludeSourceIds 换源重取时跳过这些源（播放失败的源不该被再次选中）
    */
-  resolveScriptTrackAudio?(track: Track): Promise<Track | null>
+  resolveScriptTrackAudio?(track: Track, excludeSourceIds?: string[]): Promise<Track | null>
   database: DatabaseAdapter
   windowControls: WindowControls
 }

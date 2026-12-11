@@ -498,7 +498,7 @@ export function LibraryPage() {
       header={
         // 标题与工具栏同行：工具栏右对齐到内容列边缘，与标题共享同一视觉轴，
         // 替代旧版负 margin 悬浮方案（标题/工具栏错位且间距脆弱）
-        <div className="flex items-end justify-between gap-4 mb-6 md:mb-8">
+        <div className="flex items-end justify-between gap-4 mb-5 md:mb-6">
           <div className="min-w-0">
             <PageTitle>{t(NAV_LABEL_KEYS.library)}</PageTitle>
             {/* 去重必须可见：否则用户只会发现「歌变少了」却找不到原因。
@@ -613,21 +613,21 @@ export function LibraryPage() {
 
       {tracks.length === 0 ? (
         <div className="flex-1 flex flex-col items-center justify-center">
-          <div className="relative mb-6">
-            <div className="absolute -inset-16 bg-gradient-to-b from-mint/[0.06] to-transparent rounded-full blur-3xl" />
-            <div className="relative w-[120px] h-[120px] rounded-[24px] bg-white/[0.03] border border-white/[0.08] flex items-center justify-center">
-              <MusicIcon className="h-[52px] w-[52px] text-mint-text/60" strokeWidth={1} />
+          <div className="relative mb-5">
+            <div className="absolute -inset-10 bg-gradient-to-b from-mint/[0.06] to-transparent rounded-full blur-2xl" />
+            <div className="relative w-[80px] h-[80px] rounded-[20px] bg-white/[0.03] border border-white/[0.08] flex items-center justify-center">
+              <MusicIcon className="h-[34px] w-[34px] text-mint-text/60" strokeWidth={1.2} />
             </div>
           </div>
           <EmptyTitle>{t('library.empty.title')}</EmptyTitle>
-          <EmptyText className="text-white/50">
+          <EmptyText className="text-white/50 mb-5">
             {t('library.empty.hint')}
           </EmptyText>
           <button
             onClick={handlePickFolder}
-            className="pill pill-lg pill-mint"
+            className="pill pill-md pill-mint"
           >
-            <FolderOpen className="h-4 w-4" strokeWidth={1.6} />
+            <FolderOpen className="h-3.5 w-3.5" strokeWidth={1.6} />
             {t('library.action.importMusic')}
           </button>
         </div>

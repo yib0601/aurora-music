@@ -109,6 +109,13 @@ export interface EnsurePlayableTrackOptions {
    * 4. 一个都不合格就返回 null，让调用方保留它自己已有的候选。
    */
   reResolve?: boolean
+  /**
+   * 换源重取：排除这些源 id（播放失败后的自动换源）。
+   *
+   * 只给「刚从这个源取到/播过、结果放不出来」的重试路径设置：返回的地址必须来自
+   * **另一个**源，否则等于把刚才播不出来的那条直链再交给播放器一次。
+   */
+  excludeSources?: string[]
 }
 
 /**
@@ -130,6 +137,8 @@ export async function ensurePlayableTrack(
   opts?: EnsurePlayableTrackOptions
 ): Promise<Track | null> {
   const reResolve = opts?.reResolve === true
+  const excludedSources = new Set(opts?.excludeSources ?? [])
+  const excludedSource = (id?: string) => !!id && excludedSources.has(id)
   /**
    * 远端媒体库曲目（移动端）：先换成"本机可播地址"。
    *
@@ -173,17 +182,22 @@ export async function ensurePlayableTrack(
    * 失败一律回落：没有候选 / 脚本取不到 / 地址非法时，下面照旧用原有地址或按名搜索。
    */
   if (platform.resolveScriptTrackAudio) {
-    const viaScript = await platform.resolveScriptTrackAudio(track).catch(() => null)
+    const viaScript = await platform
+      .resolveScriptTrackAudio(track, Array.from(excludedSources))
+      .catch(() => null)
     if (viaScript?.onlineUrl && acceptable(viaScript)) {
       usePlaylistStore.getState().addImportedTracks([viaScript])
       return viaScript
     }
   }
 
-  if (!reResolve && track.onlineUrl) return track
+  if (!reResolve && track.onlineUrl && !excludedSource(track.onlineSource)) return track
 
   let viaSource: Track | null = null
-  if (track.trackRef || track.onlineId) {
+  // 换源重取时，曲目自带的定位凭据仍指向刚失败的那个源：这一步必须跳过，
+  // 否则会拿回同一条放不出来的地址，把「换源」做成空转。
+  const ownSource = track.trackRef?.sourceId || track.onlineSource
+  if ((track.trackRef || track.onlineId) && !excludedSource(ownSource)) {
     viaSource = await platform.resolveTrackAudio?.(track).catch(() => null)
     // reResolve 下按 id 拿到的仍是低档时**不早退**：继续走按名搜索，
     // 另一个平台可能有无损录音（两者都不绕过下面的版本闸门）
@@ -194,7 +208,8 @@ export async function ensurePlayableTrack(
   }
   // 判据与搜索面板同一口径（插件能力判定）：只看协议端点会把「只配了脚本源」当成没源可搜，
   // 那样连按名补齐都不会跑，内置聚合搜索的兜底也就永远轮不到。
-  if (!onlineSources.some((s) => s.enabled && isSearchableSource(s))) {
+  const searchSources = onlineSources.filter((s) => !excludedSources.has(s.id))
+  if (!searchSources.some((s) => s.enabled && isSearchableSource(s))) {
     // 没有可搜索的源：reResolve 已拿到的按 id 候选就是唯一兜底。
     // 不能直接丢——它可能仍低于请求档位，但「128→320」这种部分提升对用户仍是改善，
     // 是否替换由调用方（runOnlineDownload）按 tierRank 判断。
@@ -204,7 +219,7 @@ export async function ensurePlayableTrack(
   try {
     const results = await platform.searchOnlineTracks(
       `${track.title} ${track.artist}`.trim(),
-      { sources: onlineSources, quality: downloadQuality }
+      { sources: searchSources, quality: downloadQuality }
     )
     /** 搜索条目 → Track（与下面的 resolved 映射同一份字段口径） */
     const toResolved = (r: OnlineTrackSearchResult): Track => ({
@@ -232,6 +247,8 @@ export async function ensurePlayableTrack(
     let fallbackRank = -1
     let fallbackScore = 0
     for (const r of results) {
+      // 换源重取：刚播不出来的那个源即使又搜到同名条目也一律不采信
+      if (excludedSource(r.source)) continue
       // 时长与专辑一并交给打分：同名不同版本（变速版 / 翻唱 / DJ 版）在「标题 + 歌手」
       // 上是满分，只有版本标记与时长能把它挡掉（判据见 shared/src/importMatch.ts）
       const score = scoreOnlineResult(r, {

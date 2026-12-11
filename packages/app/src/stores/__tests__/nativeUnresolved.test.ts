@@ -142,6 +142,8 @@ beforeEach(() => {
   h.toasts.length = 0
   h.resolveCalls.length = 0
   h.resolveOk = true
+  // 连续失败计数与换源记忆是模块级的：用 clearQueue 归零，避免用例间串味
+  usePlayerStore.getState().clearQueue()
   usePlayerStore.setState({
     queue: [],
     currentIndex: -1,
@@ -164,22 +166,22 @@ describe('移动端原生引擎：无地址在线条目', () => {
   })
 
   /**
-   * 与桌面端 Howler 的 error 路径同源：在线曲目失败必须**可读**。
+   * 与桌面端 Howler 的 error 路径同源：在线曲目失败先换源重取。
    *
-   * 此前这里同样是静默 break（`if (isNetworkBackedTrack(track)) break`），
+   * 此前这里是静默 break（`if (isNetworkBackedTrack(track)) break`），
    * 于是移动端在线曲目播不出时用户看到的就是「点了没反应」。
-   * 只改一条路径会让两端表现不一致，这条断言把原生路径钉住。
+   * 现在两端都走 recoverPlaybackFailure：换到另一条地址就原位重播。
    */
-  it('在线曲目加载失败：停住并给可读提示，不静默、不吃队列', () => {
+  it('在线曲目加载失败：排除失败的源重取并原位重播，不静默、不吃队列', async () => {
     const q = [onlineRow(0, { onlineUrl: 'http://x/a.mp3' }), onlineRow(1)]
     usePlayerStore.setState({ queue: q, currentIndex: 0, currentTrack: q[0], isPlaying: true, progress: 42 })
     emit({ type: 'error', index: 0, what: 1, extra: -2147483648 })
-    const st = usePlayerStore.getState()
-    expect(h.toasts.length).toBe(1)
-    expect(String(h.toasts[0].msg)).toContain('未提供这首歌的完整音频')
-    expect(st.isPlaying).toBe(false)
-    expect(st.progress).toBe(0)
-    expect(st.queue.length).toBe(2)
+    await vi.waitFor(() => expect(h.nativeQueue.length).toBeGreaterThan(0))
+    const last = h.nativeQueue.at(-1)!
+    expect(last.index).toBe(0)
+    expect(last.items[0].path).toBe('http://x/hall-pl-0.mp3')
+    expect(h.toasts.length).toBe(0)
+    expect(usePlayerStore.getState().queue.length).toBe(2)
   })
 
   it('纯本地条目加载失败仍按原语义移除（不因上面的放宽而回归）', () => {
@@ -204,19 +206,20 @@ describe('移动端原生引擎：无地址在线条目', () => {
     expect(usePlayerStore.getState().resolvingTrackId).toBeNull()
   })
 
-  it('取址失败：停住并提示，既不吃队列也不静默跳曲（row 4/8 的真实情形）', async () => {
+  it('取址失败：换源也失败 → 顺序跳到下一首，不吃队列、不下发空地址', async () => {
     h.resolveOk = false
     const q = [onlineRow(0), onlineRow(1), localRow(2)]
     usePlayerStore.setState({ queue: q, currentIndex: 1, currentTrack: q[1] })
     emit({ type: 'unresolved', index: 1 })
-    await vi.waitFor(() => expect(h.toasts.length).toBeGreaterThan(0))
+    await vi.waitFor(() => expect(usePlayerStore.getState().currentIndex).toBe(2))
     const st = usePlayerStore.getState()
     expect(st.queue.length).toBe(3)
-    expect(st.currentIndex).toBe(1)
-    expect(st.isPlaying).toBe(false)
     expect(st.resolvingTrackId).toBeNull()
-    // 没有把空地址下发引擎（那会立刻变成一次 error → 被踢出队列）
-    expect(h.nativeQueue.length).toBe(0)
+    // 原位取址一次 + 换源一次（被排除的仍是同一源）
+    expect(h.resolveCalls).toEqual(['hall-pl-1', 'hall-pl-1'])
+    // 下发给引擎的是下一首的真实地址，不是空串
+    const last = h.nativeQueue.at(-1)
+    if (last) expect(last.items[2].path).toBe('Music/local-2.flac')
   })
 
   it('同一位置重复上报只取址一次（避免取址风暴）', async () => {
@@ -231,14 +234,16 @@ describe('移动端原生引擎：无地址在线条目', () => {
 })
 
 describe('移动端原生引擎：提示音闸门（回归 2）', () => {
-  it('实际时长只有 3 秒而元数据是长曲 → 暂停 + 提示，不自动跳下一首', () => {
+  it('实际时长只有 3 秒而元数据是长曲 → 暂停并换源重取，不踢队列', async () => {
     const q = [onlineRow(0, { duration: 179 })]
     usePlayerStore.setState({ queue: q, currentIndex: 0, currentTrack: q[0], isPlaying: true })
     emit({ type: 'prepared', index: 0, duration: 3 })
     expect(h.pauses).toBe(1)
-    expect(h.toasts.length).toBe(1)
-    expect(usePlayerStore.getState().isPlaying).toBe(false)
-    // 不踢队列：一条提示音不代表这首歌不能放，换个音源还能播
+    await vi.waitFor(() => expect(h.nativeQueue.length).toBeGreaterThan(0))
+    // 换源后的地址重新下发引擎
+    expect(h.nativeQueue.at(-1)!.items[0].path).toBe('http://x/hall-pl-0.mp3')
+    // 换源成功就不打扰用户；一条提示音不代表这首歌不能放
+    expect(h.toasts.length).toBe(0)
     expect(usePlayerStore.getState().queue.length).toBe(1)
   })
 

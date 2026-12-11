@@ -252,7 +252,7 @@ it('2b 乱序回填：A 的取址在用户已切到 B 之后返回，不得覆�
     expect(st.queue.find((t: any) => t.id === 'A')?.onlineUrl).toBeUndefined()
   })
 
-  it('3 取址失败：清加载态、给提示，且不拿空地址去建播放器（队列不被吃）', async () => {
+  it('3 取址失败且换源仍无地址：清加载态、给提示，且不拿空地址去建播放器（队列不被吃）', async () => {
     const store = await loadStore()
     h.resolve = () => Promise.resolve(null)
     const track = unresolved('C')
@@ -268,7 +268,8 @@ it('2b 乱序回填：A 的取址在用户已切到 B 之后返回，不得覆�
     expect(st.queue.map((t: any) => t.id)).toEqual(['C']) // 队列没被踢掉
     expect(h.audio.length).toBe(0) // 空地址不建 Howl
     expect(h.toasts.length).toBe(1)
-    expect(String(h.toasts[0][0])).toContain('无法播放')
+    // 队列只有这一首：无处可跳，提示覆盖到「所有已启用音源都放不出来」
+    expect(String(h.toasts[0][0])).toContain('已启用的音源都放不出')
   })
 
   it('4 播队列：整队先落地，当前曲目立即指向起播那一首', async () => {

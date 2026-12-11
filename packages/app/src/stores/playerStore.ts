@@ -145,9 +145,12 @@ function stripOnlineUrl(track: Track | null): Track | null {
 }
 
 /**
- * 是否为「网络来源」曲目：地址易失或依赖网络，加载失败不应把曲目踢出队列。
- * 本地文件出错意味着文件被删/损坏，跳过是对的；网络抖动只是暂时的，
- * 自动跳曲会让用户在 NAS 短暂不可达时整张歌单被逐首吃掉。
+ * 是否为「网络来源」曲目：地址易失或依赖网络。
+ *
+ * 用途是区分「本地文件坏了」与「这条网络音频这次没播成」：前者移出队列，后者保留条目。
+ * 在线曲目会先换源、仍不行再顺序跳过（见 recoverPlaybackFailure），但**不**把条目踢出队列；
+ * 远端媒体库（NAS）失败多半是盘不可达，停住提示、不做逐首跳过 ——
+ * 否则 NAS 短暂不可达就会把整张歌单吃光。
  *
  * ⚠️ 判据必须包含「带在线身份但**还没取到地址**」的曲目（只有 onlineSource /
  * onlineId / trackRef）：惰性取址的源在点播前就是这样一条空地址条目，
@@ -217,8 +220,8 @@ function notifyResolveFailed(track: Track): void {
  * （那是对的，见 isNetworkBackedTrack），也没有任何提示，用户看到的就是
  * 「点了没反应 / 这首歌没有资源」。
  *
- * 静默 return 换成可读提示，行为上仍保持「不踢队列」：同源再取一次还是它，
- * 换个音源可能就能放。
+ * 现在这条通路会先自动换源（见 recoverPlaybackFailure）；只有换不了源
+ * （远端媒体库）或最终停下来时才用它说明原因。条目始终不踢出队列。
  *
  * 两条通路都要用**同一句文案**（与「取址失败」文案同理，store 没有渲染周期，
  * 译文每次调用时取）：
@@ -236,20 +239,173 @@ function notifyIncompleteAudio(track: Track): void {
 }
 
 /**
- * 取址收尾：地址仍未取到时给一次提示并停住，不把空地址交给播放器。
+ * 播放失败后能否「换一个乐源再试」。
  *
- * 空地址会建出一个必然失败的 Howl，其 error 事件会被下面的自动跳曲逻辑
- * 当成本地文件损坏而把这首歌剔除出队列——那是「取址失败」不是「文件没了」，
- * 队列不该被吃掉。返回 false 表示这一轮不继续播放。
+ * 只对**在线歌源**成立：曲目带源内身份（onlineSource / onlineId / trackRef）或是一条
+ * http 直链，失败原因才可能是「这个源没有这首歌 / 只给了提示音」，换源有意义。
+ *
+ * 三类曲目刻意排除：
+ *   - 本地文件：失败是文件没了/坏了，换源无意义，走既有的移出队列；
+ *   - 远端媒体库（NAS / WebDAV）：失败多半是盘不可达，换源同样无意义，
+ *     且逐首跳过会把整张歌单吃光（见 isNetworkBackedTrack 的注释）；
+ *   - 没有任何在线身份的空地址条目：没有线索可以拿去别的源搜索。
  */
-function confirmResolved(ready: Track): boolean {
-  if (hasPlayableSrc(ready)) {
-    usePlayerStore.setState({ resolvingTrackId: null })
-    return true
+function canSwitchSource(track: Track | null | undefined): boolean {
+  if (!track) return false
+  if (needsStorageResolve(track) || track.remoteUrl) return false
+  if (track.path && !/^https?:\/\//i.test(track.path)) return false
+  return !!(
+    track.onlineSource ||
+    track.onlineId ||
+    track.trackRef ||
+    track.onlineUrl ||
+    /^https?:\/\//i.test(track.path)
+  )
+}
+
+/**
+ * 连续「换了源也放不出来」的曲目数，成功起播即清零。
+ *
+ * 上限是当前队列长度（至少 1）：整条队列都放不出来时走完一圈就停手——
+ * 既不给用户一条永动的跳歌队列，也不把失败放大成取址请求风暴。
+ */
+let consecutivePlaybackFailures = 0
+
+/** 每首歌本次播放已试过、且放不出来的源（换源时逐个排除） */
+const failedSourcesByTrack = new Map<string, Set<string>>()
+
+function failedSourcesOf(track: Track): string[] {
+  const own = track.trackRef?.sourceId || track.onlineSource
+  if (own) {
+    const set = failedSourcesByTrack.get(track.id) || new Set<string>()
+    set.add(own)
+    failedSourcesByTrack.set(track.id, set)
   }
-  usePlayerStore.setState({ resolvingTrackId: null, isPlaying: false, progress: 0 })
-  notifyResolveFailed(ready)
-  return false
+  return Array.from(failedSourcesByTrack.get(track.id) || [])
+}
+
+/** 换源结果是不是「真的另一条音频」：同一地址再播一遍等于没换 */
+function hasNewAudioSource(prev: Track, next: Track): boolean {
+  if (!next.onlineUrl) return false
+  if (!prev.onlineUrl) return true
+  return next.onlineUrl !== prev.onlineUrl || next.onlineSource !== prev.onlineSource
+}
+
+/**
+ * 自动跳过：顺序前进一首，**无视单曲循环 / 随机**。
+ *
+ * 这两种模式按用户意图重复当前曲目或随机抽一首，用在失败兜底上会原地打转
+ * （repeat-one 重播坏曲、shuffle 有机会再次抽到刚失败的条目），表现为「一直卡在同一首」。
+ * 列表到末尾时按 repeat-all 回到开头，否则停住。
+ */
+function advanceAfterFailure(): void {
+  const state = usePlayerStore.getState()
+  if (state.queue.length === 0) return
+  let nextIndex = state.currentIndex + 1
+  if (nextIndex >= state.queue.length) {
+    if (state.repeatMode !== 'all') {
+      // 已经是队列末尾：没有下一首可给了，停下并把原因说清楚
+      usePlayerStore.setState({ isPlaying: false, progress: 0, resolvingTrackId: null })
+      toast(appTranslate()('runtime.player.allSourcesFailed'), { type: 'error', duration: 6000 })
+      return
+    }
+    nextIndex = 0
+  }
+  const nextTrack = state.queue[nextIndex]
+  if (!nextTrack) return
+  if (isNative()) {
+    usePlayerStore.setState({ currentIndex: nextIndex, currentTrack: nextTrack, progress: 0 })
+    nativeBootstrapPlay(0, true)
+    return
+  }
+  usePlayerStore.setState({ currentIndex: nextIndex })
+  void playResolved(nextTrack, state.volume, state.muted)
+}
+
+/**
+ * 播放失败的统一收口：**先换源重取，仍不行再顺序跳到下一首**。
+ *
+ * 旧行为是「在线曲目停住 + 提示，等用户自己换源」，与队列播放的预期相反：
+ * 用户点的是整张歌单，某一首源里没有/只给了提示音时应当自动绕过，
+ * 而不是停在 0:00 让人手动点下一首。
+ *
+ * 流程：排除刚失败的源 → 按同一套版本/时长闸门在其余源里重取 → 拿到另一条地址就
+ * 原位重播；拿不到就跳下一首。整轮队列都失败时停手并提示（上限见
+ * consecutivePlaybackFailures）。
+ *
+ * 本地文件与远端媒体库不走这条：它们的失败不是「源缺歌」，调用方按原语义处理。
+ */
+async function recoverPlaybackFailure(
+  track: Track,
+  reason: 'resolve' | 'audio' | 'notice',
+  noticeSeconds?: number
+): Promise<void> {
+  const stopWith = () => {
+    usePlayerStore.setState({ isPlaying: false, progress: 0, resolvingTrackId: null })
+    if (reason === 'resolve') notifyResolveFailed(track)
+    else if (reason === 'notice') {
+      const seconds = Math.max(1, Math.round(noticeSeconds ?? track.duration ?? 0))
+      toast(appTranslate()('runtime.player.abnormalAudio', { seconds }), {
+        type: 'error',
+        duration: 6000,
+      })
+    } else notifyIncompleteAudio(track)
+  }
+
+  // 不是「换源能解决」的失败：保持原语义（本地文件由调用方移出队列 / NAS 停住提示）
+  if (!canSwitchSource(track)) {
+    stopWith()
+    return
+  }
+
+  const state = usePlayerStore.getState()
+  // 换源本身不受队列长度限制（只有一首也要给它一次换源机会）；
+  // 上限只约束「连续跳歌」：一轮队列都放不出来就停手，不再无限跳
+  if (consecutivePlaybackFailures >= Math.max(1, state.queue.length)) {
+    // 一整轮队列都放不出来：停下来只说一次，不再无限跳
+    usePlayerStore.setState({ isPlaying: false, progress: 0, resolvingTrackId: null })
+    console.warn(
+      `[播放] 已启用的音源都放不出这首歌，停止自动跳过：${track.title} - ${track.artist}`
+    )
+    toast(appTranslate()('runtime.player.allSourcesFailed'), { type: 'error', duration: 6000 })
+    return
+  }
+
+  consecutivePlaybackFailures++
+  usePlayerStore.setState({ resolvingTrackId: track.id, isPlaying: false, progress: 0 })
+  const excludeSources = failedSourcesOf(track)
+  let ready: Track | null = null
+  try {
+    const { ensurePlayableTrack } = await import('@/services/playlistIO.service')
+    ready = await ensurePlayableTrack(track, { excludeSources })
+  } catch (err) {
+    console.warn('[播放] 换源取址失败:', err)
+  }
+
+  // 换源期间用户已切歌：本次结果作废，不改任何播放状态
+  const now = usePlayerStore.getState()
+  if (now.currentTrack?.id !== track.id) return
+
+  if (ready && hasPlayableSrc(ready) && hasNewAudioSource(track, ready)) {
+    // 不在这里清空已失败源：这次换来的地址若首帧就 error，下一轮还要继续往前排除，
+    // 否则会在 A/B 两个源之间来回横跳。真正起播后由 audioEvents 的 play 清零。
+    usePlayerStore.setState({
+      queue: now.queue.map((t) => (t.id === track.id ? ready! : t)),
+      currentTrack: ready,
+      resolvingTrackId: null,
+      progress: 0,
+    })
+    if (isNative()) {
+      nativeBootstrapPlay(0, true)
+    } else {
+      audioPlayTrack(ready, now.volume, now.muted, true)
+    }
+    return
+  }
+
+  // 换源也拿不到可播地址：顺序跳过，由下一首自己再走一遍取址/失败收口
+  usePlayerStore.setState({ resolvingTrackId: null, progress: 0 })
+  advanceAfterFailure()
 }
 
 /**
@@ -263,7 +419,7 @@ function confirmResolved(ready: Track): boolean {
  * 判据只看**有没有可播放地址**：此前还额外要求曲目自带 trackRef / onlineSource /
  * onlineId 才放行，于是音乐库的歌单/榜单详情页构造出来的条目（只有歌名与歌手）
  * 被判成「无需取址」直接进播放器，加载必然失败——进度停在 0:00、一声不出，
- * 随后还会被 error 路径当成坏文件逐首踢出队列（见 confirmResolved 与 audioEvents 的
+ * 随后还会被 error 路径当成坏文件逐首踢出队列（见 recoverPlaybackFailure 与 audioEvents 的
  * error 订阅）。带令牌的曲目由 ensurePlayableTrack 内部优先按令牌取址，
  * 无令牌的退化为「歌名 + 歌手」重新搜索，两条路都归它收口。
  *
@@ -320,9 +476,14 @@ async function playResolved(track: Track, volume: number, muted: boolean, autopl
     usePlayerStore.setState({ queue: state.queue.map((t) => (t.id === ready.id ? ready : t)) })
     if (state.currentTrack?.id === ready.id) usePlayerStore.setState({ currentTrack: ready })
   }
-  // 自动续播（下一首/循环）取址失败同样停住：空地址交给播放器会被 error 路径
-  // 误判成「本地文件损坏」而把这首歌踢出队列（见 confirmResolved）
-  if (!confirmResolved(ready)) return
+  // 地址仍未取到：空地址交给播放器会被 error 路径误判成「本地文件损坏」。
+  // 交给统一收口——先换源重取，仍不行再顺序跳下一首。
+  if (!hasPlayableSrc(ready)) {
+    usePlayerStore.setState({ resolvingTrackId: null, isPlaying: false, progress: 0 })
+    await recoverPlaybackFailure(track, 'resolve')
+    return
+  }
+  usePlayerStore.setState({ resolvingTrackId: null })
   audioPlayTrack(ready, volume, muted, autoplay)
 }
 
@@ -384,7 +545,7 @@ async function restoreOnlineTrack(): Promise<void> {
     const { ensurePlayableTrack } = await import('@/services/playlistIO.service')
     const playable = await ensurePlayableTrack(track)
     // 取址失败：清掉取址态后**不**静默了事。用户接着点播放键时会走 play/togglePlay 的
-    // 无地址分支重新取址，失败由那次点播的 confirmResolved 给出可读提示；
+    // 无地址分支重新取址，失败由那次点播的换源/跳过收口给出可读提示；
     // 冷启动这一刻用户还没要求播放，不主动弹提示打扰。
     if (!playable) return
     const st = usePlayerStore.getState()
@@ -560,6 +721,7 @@ export const usePlayerStore = create<PlayerState>()(
 
       playTrack: async (track) => {
         const intent = ++playIntent
+        consecutivePlaybackFailures = 0
         const state = get()
         let index = state.queue.findIndex((t) => t.id === track.id)
         let newQueue = state.queue
@@ -591,7 +753,12 @@ export const usePlayerStore = create<PlayerState>()(
         if (intent !== playIntent) return
         // 命中的旧条目可能还是无地址的快照：用取到地址的副本替换，避免续播时又空跑
         set({ queue: get().queue.map((t) => (t.id === ready.id ? ready : t)) })
-        if (!confirmResolved(ready)) return
+        if (!hasPlayableSrc(ready)) {
+          set({ resolvingTrackId: null, isPlaying: false, progress: 0 })
+          await recoverPlaybackFailure(track, 'resolve')
+          return
+        }
+        set({ resolvingTrackId: null })
         if (isNative()) {
           set({ currentTrack: ready, progress: 0 })
           nativeBootstrapPlay(0, true)
@@ -626,7 +793,12 @@ export const usePlayerStore = create<PlayerState>()(
         if (ready !== start) {
           set({ queue: get().queue.map((t) => (t.id === ready.id ? ready : t)) })
         }
-        if (!confirmResolved(ready)) return
+        if (!hasPlayableSrc(ready)) {
+          set({ resolvingTrackId: null, isPlaying: false, progress: 0 })
+          await recoverPlaybackFailure(start, 'resolve')
+          return
+        }
+        set({ resolvingTrackId: null })
         if (isNative()) {
           set({ currentTrack: ready, progress: 0 })
           nativeBootstrapPlay(0, true)
@@ -702,6 +874,8 @@ export const usePlayerStore = create<PlayerState>()(
       clearQueue: () => {
         // 取消在途取址意图：清空后旧取址回调不得再落地任何播放状态
         playIntent++
+        consecutivePlaybackFailures = 0
+        failedSourcesByTrack.clear()
         if (isNative()) {
           nativeStopEngine()
           stopNativeService()
@@ -741,7 +915,7 @@ export const usePlayerStore = create<PlayerState>()(
         // 随后疯狂跳下一首」正是这条（原 bug 只堵了「取址在途」，这一半一直敞着）。
         //
         // 此刻用户点播放是**明确要求播放**：改走 playResolved 重新取址，失败时
-        // 由 confirmResolved 给可读提示，绝不把空地址交给播放器。
+        // 由 recoverPlaybackFailure 换源或跳过，绝不把空地址交给播放器。
         if (!hasPlayableSrc(state.currentTrack)) {
           void playResolved(state.currentTrack, state.volume, state.muted, true)
           return
@@ -796,6 +970,7 @@ export const usePlayerStore = create<PlayerState>()(
       next: () => {
         const state = get()
         if (state.queue.length === 0) return
+        consecutivePlaybackFailures = 0
         if (isNative()) {
           syncNativeMirror()
           nativeNext()
@@ -843,6 +1018,7 @@ export const usePlayerStore = create<PlayerState>()(
       previous: () => {
         const state = get()
         if (state.queue.length === 0) return
+        consecutivePlaybackFailures = 0
         if (isNative()) {
           syncNativeMirror()
           nativePrevious()
@@ -982,6 +1158,7 @@ export const usePlayerStore = create<PlayerState>()(
 
       setCurrentIndex: (index) => {
         const { queue } = get()
+        consecutivePlaybackFailures = 0
         if (index >= 0 && index < queue.length) {
           set({ currentIndex: index, currentTrack: queue[index], progress: 0 })
           if (isNative()) {
@@ -1075,7 +1252,11 @@ export const usePlayerStore = create<PlayerState>()(
 )
 
 // 订阅音频事件，更新播放状态 — 在模块加载时初始化
-audioEvents.on('play', () => {
+audioEvents.on('play', ({ track }) => {
+  // 真的出声了才算「队列还能走」：连续失败计数在这里清零，
+  // 否则一次失败后剩下的整轮播放都无法再自动换源/跳过
+  consecutivePlaybackFailures = 0
+  if (track) failedSourcesByTrack.delete(track.id)
   usePlayerStore.setState({ isPlaying: true })
 })
 
@@ -1112,7 +1293,8 @@ function isShortStreamError(err: unknown): boolean {
   return !!err && typeof err === 'object' && (err as { code?: string }).code === 'shortStream'
 }
 
-// 本地文件加载失败（文件被删除/移动/损坏）时自动跳过，避免播放卡住；网络来源（在线流 / 远端媒体库）出错不自动跳
+// 本地文件加载失败（文件被删除/移动/损坏）时自动跳过；在线曲目先换源重取、仍不行再顺序跳下一首
+// （远端媒体库例外：失败多半是盘不可达，停住提示，不做逐首跳过）
 audioEvents.on('error', ({ error, trackId }) => {
   const state = usePlayerStore.getState()
   const { currentTrack, queue, currentIndex } = state
@@ -1126,18 +1308,17 @@ audioEvents.on('error', ({ error, trackId }) => {
   if (isShortStreamError(error)) {
     const seconds = Math.max(1, Math.round(Number((error as { actual?: number }).actual) || 0))
     usePlayerStore.setState({ isPlaying: false, progress: 0, resolvingTrackId: null })
-    toast(appTranslate()('runtime.player.abnormalAudio', { seconds }), { type: 'error', duration: 6000 })
+    // 试听片段/版权提示音 = 这个源没有完整音频：先换源，换不到再下一首
+    void recoverPlaybackFailure(currentTrack, 'notice', seconds)
     return
   }
   if (isNetworkBackedTrack(currentTrack)) {
-    // 在线曲目不出声**不是**「本地文件损坏」：不踢出队列（同源再取一次还是它，
-    // 换音源可能就能放）。但也不能像此前那样静默 return —— 那正是用户上报的
-    // 「点了没反应 / 提示没有资源」：地址是源给的，只是这条音频不可播放
-    // （加密封装、试听片段，或服务端判定后客户端仍拿到的旧直链）。
-    // 停住并如实说明，让用户知道该换音源，而不是以为客户端坏了。
+    // 在线曲目不出声**不是**「本地文件损坏」，不踢出队列：
+    // 地址是源给的，只是这条音频不可播放（加密封装、试听片段，或服务端判定后
+    // 客户端仍拿到的旧直链）。先排除这个源换源重取，其余源也没有才跳过。
     // 走到这里已确认出错的就是当前曲目（上面的 trackId 守卫）。
     usePlayerStore.setState({ isPlaying: false, progress: 0, resolvingTrackId: null })
-    notifyIncompleteAudio(currentTrack)
+    void recoverPlaybackFailure(currentTrack, 'audio')
     return
   }
   if (queue.length <= 1) {
@@ -1236,9 +1417,9 @@ async function resolveUnresolvedNativeTrack(index: number): Promise<void> {
       })
     }
     if (!hasPlayableSrc(ready)) {
-      // 取址失败：停在这一首并如实说明（不静默跳曲，也不把条目踢出队列）
+      // 取址失败：先换源重取，其余源也没有就顺序跳下一首（与桌面端同一收口）
       usePlayerStore.setState({ resolvingTrackId: null, isPlaying: false, progress: 0 })
-      notifyResolveFailed(ready)
+      await recoverPlaybackFailure(track, 'resolve')
       return
     }
     usePlayerStore.setState({ resolvingTrackId: null })
@@ -1266,6 +1447,8 @@ if (isNativePlayerAvailable()) {
           lastStatsEmittedAt = now
           emitPlayStats(track)
         }
+        consecutivePlaybackFailures = 0
+        if (track) failedSourcesByTrack.delete(track.id)
         usePlayerStore.setState({ isPlaying: true })
         startNativeTicker()
         break
@@ -1291,12 +1474,8 @@ if (isNativePlayerAvailable()) {
           if (track && shouldTreatAsNoticeClip(track, ev.duration, isNetworkBackedTrack(track))) {
             nativePause()
             usePlayerStore.setState({ isPlaying: false, progress: 0, resolvingTrackId: null })
-            toast(
-              appTranslate()('runtime.player.abnormalAudio', {
-                seconds: Math.max(1, Math.round(ev.duration)),
-              }),
-              { type: 'error', duration: 6000 }
-            )
+            // 试听片段 = 这个源没有完整音频：先换源，换不到再下一首
+            void recoverPlaybackFailure(track, 'notice', ev.duration)
           }
         }
         break
@@ -1335,14 +1514,14 @@ if (isNativePlayerAvailable()) {
         break
       }
       case 'error': {
-        // 与 Howler 错误路径一致：本地文件出错自动跳过；网络来源不自动跳。
+        // 与 Howler 错误路径同一收口：本地文件出错按原语义移出队列；
+        // 在线曲目先换源重取，其余源也没有才顺序跳下一首。
         // ⚠️ 两条路径必须同源，只改一处会让移动端继续「点了没反应」
         const track = state.queue[state.currentIndex]
         if (!track) break
         if (isNetworkBackedTrack(track)) {
-          // 在线曲目：停住并给可读提示，不踢出队列（与 audioEvents 的 error 路径同一处理）
           usePlayerStore.setState({ isPlaying: false, progress: 0, resolvingTrackId: null })
-          notifyIncompleteAudio(track)
+          void recoverPlaybackFailure(track, 'audio')
           break
         }
         if (state.queue.length <= 1) {

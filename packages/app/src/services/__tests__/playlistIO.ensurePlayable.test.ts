@@ -20,6 +20,8 @@ const mocks = vi.hoisted(() => ({
   addImportedTracks: vi.fn(),
   /** 下载音质设置（可改：reResolve 的档位门槛跟着它走） */
   quality: '128' as string,
+  /** 已启用音源（可改：换源重取要验证「只查剩下的源」） */
+  sources: [] as any[],
 }))
 
 vi.mock('@/services/platform', () => ({
@@ -32,15 +34,7 @@ vi.mock('@/services/platform', () => ({
 vi.mock('@/stores/libraryStore', () => ({
   useLibraryStore: {
     getState: () => ({
-      onlineSources: [
-        {
-          id: 'src-1',
-          name: '我的音源',
-          kind: 'aurora',
-          sourceUrl: 'https://music.example.com?key=00000000-0000-0000-0000-000000000000',
-          enabled: true,
-        },
-      ],
+      onlineSources: mocks.sources,
       downloadQuality: mocks.quality,
     }),
   },
@@ -81,8 +75,17 @@ const result = (over: Record<string, unknown> = {}) => ({
   ...over,
 })
 
+const auroraSource = (id: string) => ({
+  id,
+  name: `音源 ${id}`,
+  kind: 'aurora' as const,
+  sourceUrl: `https://${id}.example.com?key=00000000-0000-0000-0000-000000000000`,
+  enabled: true,
+})
+
 beforeEach(() => {
   mocks.quality = '128'
+  mocks.sources = [auroraSource('src-1')]
   mocks.resolveTrackAudio.mockReset()
   mocks.resolveTrackAudio.mockResolvedValue(null)
   mocks.searchOnlineTracks.mockReset()
@@ -322,6 +325,71 @@ describe('ensurePlayableTrack reResolve：按档位重取址', () => {
 
     expect(await ensurePlayableTrack(local, { reResolve: true })).toBe(local)
     expect(mocks.resolveTrackAudio).not.toHaveBeenCalled()
+    expect(mocks.searchOnlineTracks).not.toHaveBeenCalled()
+  })
+})
+
+
+describe('ensurePlayableTrack：换源重取（excludeSources）', () => {
+  it('排除曲目自带的源：不走按 id 取址、不早退原地址，只用其余源搜索', async () => {
+    mocks.sources = [auroraSource('src-1'), auroraSource('src-2')]
+    mocks.searchOnlineTracks.mockResolvedValueOnce([
+      result({ title: '雨天', duration: 274, source: 'src-2', sourceName: '音源 src-2' }),
+    ])
+    const { ensurePlayableTrack } = await import('../playlistIO.service')
+
+    const out = await ensurePlayableTrack(
+      hallTrack({ onlineUrl: 'http://old.example.com/dead.mp3' }),
+      { excludeSources: ['src-1'] }
+    )
+
+    // 按 id 取址仍指向刚失败的源：必须跳过，否则拿回同一条播不出来的地址
+    expect(mocks.resolveTrackAudio).not.toHaveBeenCalled()
+    expect(mocks.searchOnlineTracks).toHaveBeenCalledTimes(1)
+    const searchOpts = mocks.searchOnlineTracks.mock.calls[0][1] as { sources: any[] }
+    expect(searchOpts.sources.map((s) => s.id)).toEqual(['src-2'])
+    expect(out?.onlineUrl).toBe('http://cdn.example.com/M500003SOSss1ciu57.mp3')
+    expect(out?.onlineSource).toBe('src-2')
+  })
+
+  it('搜索结果里仍混入被排除的源：该条一律不采信', async () => {
+    mocks.sources = [auroraSource('src-1'), auroraSource('src-2')]
+    mocks.searchOnlineTracks.mockResolvedValueOnce([
+      result({ title: '雨天', duration: 274, source: 'src-1' }),
+      result({
+        title: '雨天',
+        duration: 274,
+        source: 'src-2',
+        id: 'src-2-song',
+        audioUrl: 'http://cdn2.example.com/rain.mp3',
+      }),
+    ])
+    const { ensurePlayableTrack } = await import('../playlistIO.service')
+
+    const out = await ensurePlayableTrack(hallTrack(), { excludeSources: ['src-1'] })
+
+    expect(out?.onlineUrl).toBe('http://cdn2.example.com/rain.mp3')
+    expect(out?.onlineSource).toBe('src-2')
+  })
+
+  it('所有源都被排除：直接返回 null，不发搜索请求', async () => {
+    mocks.sources = [auroraSource('src-1')]
+    const { ensurePlayableTrack } = await import('../playlistIO.service')
+
+    const out = await ensurePlayableTrack(hallTrack(), { excludeSources: ['src-1'] })
+
+    expect(out).toBeNull()
+    expect(mocks.searchOnlineTracks).not.toHaveBeenCalled()
+    expect(mocks.resolveTrackAudio).not.toHaveBeenCalled()
+  })
+
+  it('不传 excludeSources 时保持原语义：已有地址直接早退', async () => {
+    const { ensurePlayableTrack } = await import('../playlistIO.service')
+
+    const track = hallTrack({ onlineUrl: 'http://cdn.example.com/alive.mp3' })
+    const out = await ensurePlayableTrack(track)
+
+    expect(out).toBe(track)
     expect(mocks.searchOnlineTracks).not.toHaveBeenCalled()
   })
 })

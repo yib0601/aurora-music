@@ -51,7 +51,7 @@ const en: LocalizedOf<typeof library> = {
   },
   empty: {
     title: 'No music yet',
-    hint: 'Import your music folder to start building your library',
+    hint: 'Local folders and network storage are supported',
   },
   group: {
     albumSubtitle: '{subtitle} · {count} songs',

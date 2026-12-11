@@ -33,6 +33,8 @@ const en: LocalizedOf<typeof runtime> = {
       'The source returned only {seconds}s of audio (likely a copyright notice or preview clip); playback stopped — try another source or retry later',
     incompleteAudio:
       'This source does not provide the full audio for this song, so playback stopped — try another source or retry later',
+    allSourcesFailed:
+      'None of the enabled sources can play this song; automatic source switching and skipping stopped',
   },
   error: {
     scanFolderMissing: 'The folder does not exist or cannot be accessed',

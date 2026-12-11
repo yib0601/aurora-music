@@ -837,13 +837,18 @@ export function createDesktopPlatform(): Platform {
      * 本方法只负责「怎么在桌面端执行插件」——渲染进程直连会被上游 CORS 拦，
      * 所以必须转发主进程的 `plugin:resolveTrack` 通道。
      */
-    async resolveScriptTrackAudio(track: Track): Promise<Track | null> {
+    async resolveScriptTrackAudio(
+      track: Track,
+      excludeSourceIds?: string[]
+    ): Promise<Track | null> {
       const gateway = api?.plugins
       if (!gateway?.resolveTrack) return null
 
       const { sources, quality } = await loadLibraryState()
+      const excluded = new Set(excludeSourceIds ?? [])
+      const candidates = sources.filter((s) => !excluded.has(s.id))
       const hit = await resolveTrackAudioAcrossScriptSources(
-        sources,
+        candidates,
         track,
         async (pick) => {
           const resolved = await gateway.resolveTrack(
